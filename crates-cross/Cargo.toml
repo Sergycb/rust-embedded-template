@@ -1,15 +1,15 @@
 [workspace]
 {%- if ota == "true" %}
 # "boot" — bootloader схемы OTA (embassy-boot).
-members  = ["app", "boot", "bsp", "cpu", "panic-handler", "target-tests"]
+members  = ["app", "boot", "bsp", "cpu", "target-tests"]
 # Bootloader собирается только в release и только явно (`cargo build -p boot
 # --release`, `cargo flash -p boot --release`): debug-сборки у него нет, поэтому
 # голые `cargo build`/`cargo check` его не трогают. Размер зоны bootloader'а
 # (порядка 28–32 KiB) рассчитан на release — с подписью debug-сборка в неё не
 # влезает.
-default-members = ["app", "bsp", "cpu", "panic-handler", "target-tests"]
+default-members = ["app", "bsp", "cpu", "target-tests"]
 {%- else %}
-members  = ["app", "bsp", "cpu", "panic-handler", "target-tests"]
+members  = ["app", "bsp", "cpu", "target-tests"]
 {%- endif %}
 resolver = "3"
 
@@ -238,12 +238,6 @@ flash-page       = { path = "../crates-host/flash-page" }
 {%- endif %}
 bsp              = { path = "./bsp" }
 cpu              = { path = "./cpu" }
-# Библиотека `app` — её `spawn_all`/`Boot`/`Board` нужны target-тестам: те
-# собирают ту же плату и те же разделы, что прошивка.
-app              = { path = "./app" }
-# Паникёр и транспорт лога бинарников `app` — отдельным крейтом: библиотеку
-# `app` линкует `target-tests` со своим паникёром от `embedded-test`.
-panic-handler    = { path = "./panic-handler" }
 # `default-features = false` обязательно: дефолт domain — фича `log` (нужна
 # хост-сборке, см. её [features]), а в прошивке используется только defmt.
 domain           = { path = "../crates-host/domain", default-features = false, features = [

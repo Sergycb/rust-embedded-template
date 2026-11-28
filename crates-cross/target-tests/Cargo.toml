@@ -43,14 +43,11 @@ embassy-time = { workspace = true, features = ["defmt-timestamp-uptime-ms"] }
 cpu = { workspace = true, features = ["time-driver"] }
 # Паникёр у тестов свой (`embedded-test`), `HardFault` — по умолчанию из
 # `cortex-m-rt`: обработчик с причиной — у `app` (src/fault.rs).
-# Плату и разделы тесты собирают той же библиотекой, что прошивка:
-# `app::Board`, `app::storage::ota`/`settings`.
-app = { workspace = true }
-{%- if ota == "true" or config == "true" %}
-# {% if ota == "true" %}Адаптер обновления над разделами платы и проверка версии образа в тесте
-# отката (`domain::ota`, `updater` в tests/test.rs){% if config == "true" and config_store != "external" %};
-# {% endif %}{% endif %}{% if config == "true" and config_store != "external" %}хранилище настроек над носителем платы (`domain::settings`,
-# `settings` в tests/test.rs){% endif %}{% if ota == "true" or config_store != "external" %} — тест собирает их так же, как приложение.{% else %}Теста хранилища настроек над внешней флешью нет: тесты
-# этой конфигурации `domain` не называют.{% endif %}
-domain = { workspace = true }
+# Плату тесты собирают из `cpu` и `bsp`: тот же `Board`, что у прошивки, но без
+# библиотеки `app` — прикладной код тестам на железе не нужен.
+bsp = { workspace = true }
+{%- if flash_test == "true" %}
+# Трейт `NorFlash` — тест стирает, пишет и читает раздел флеша, не занятый
+# исполняемым образом (tests/test.rs).
+embedded-storage = { workspace = true }
 {%- endif %}

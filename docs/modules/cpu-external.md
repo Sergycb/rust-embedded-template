@@ -288,5 +288,5 @@ cargo xtask pins {{ext_flash_block}} --snippet
 {%- endif %}
 {%- endif %}
 
-После этого `cpu::external::connected()` возвращает `true`, и target-тесты
-перестают пропускать проверки внешней флеши.
+После этого `cpu::external::connected()` возвращает `true`, и `app` строит над
+внешней флешью разделы.

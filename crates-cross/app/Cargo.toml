@@ -54,19 +54,17 @@ static_cell = { workspace = true }
 # crates-cross/Cargo.toml).
 embassy-time = { workspace = true, features = ["defmt-timestamp-uptime-ms"] }
 defmt = { workspace = true }
+defmt-rtt = { workspace = true }
 # Точка входа (`#[entry]`) и обработчик `HardFault` (src/fault.rs).
 cortex-m-rt = { workspace = true }
 # Свободные функции ядра: `wfe` в цикле исполнителя, запрет прерываний в
 # паникёре, ловушка деления и регистры фолта (src/fault.rs).
 cortex-m = { workspace = true }
-# Паникёр по профилю и транспорт лога — отдельным крейтом (`panic-handler`):
-# библиотеку `app` линкует `target-tests` со своим паникёром от `embedded-test`,
-# и второй `#[panic_handler]` в том же образе не собрался бы. Бинарники
-# подключают его (`use panic_handler as _`).
-panic-handler = { workspace = true }
-# Дамп причины паники в регион `PANIC` (release-паникёр) и её чтение — в
-# `panic-handler` и `src/panic.rs`. `custom-panic-handler` снимает собственный
-# `#[panic_handler]` крейта — свой нужен, чтобы вдобавок напечатать причину.
+# Паникёр по профилю (src/panic.rs) — обе обычные зависимости, выбор делает
+# `#[cfg(debug_assertions)]` (docs/diagnostics.md, «Два паникёра, один на
+# сборку»). `panic-persist` собран с `custom-panic-handler` — своего
+# обработчика у него нет.
+panic-probe = { workspace = true, features = ["print-defmt"] }
 panic-persist = { workspace = true }
 # Драйвер времени — фичей `cpu` (там же почему){% if ota == "true" %}: от него зависит и `boot`,
 # которому драйвер времени нельзя{% endif %}.

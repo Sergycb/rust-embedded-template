@@ -10,7 +10,6 @@
 use defmt::{error, info, warn};
 use embassy_executor::Spawner;
 use embassy_executor::raw::Executor;
-use panic_handler as _;
 use static_cell::StaticCell;
 
 /// Свойства этого образа (`domain::ota::Image`).

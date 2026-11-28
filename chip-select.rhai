@@ -2033,6 +2033,10 @@ if variable::is_set("swap_buffer") {
     // Общий объект `Flash` нужен OTA во внутреннем flash и настройкам во
     // флеше или EEPROM; внешней флеши он не нужен (см. ту же переменную ниже).
     variable::set("shared_flash", if (wants_ota && !wants_ext_ota) || (wants_config && store == "eeprom") { "true" } else { "false" });
+    // Тест флеша в ручной раскладке знает только `DFU` при OTA во внутреннем
+    // flash: границы `CONFIG` сюда не входят — их пишет пользователь, и
+    // приложения с настройками во флеше в этом режиме нет.
+    variable::set("flash_test", if wants_ota && !wants_ext_ota { "true" } else { "false" });
     // Страницу обмена знает только раскладка, а её тут пишет пользователь —
     // угадывать нельзя. Пустая строка означает «неизвестна»:
     // xtask по ней не отдаёт host-target тесту адреса разделов, и тест
@@ -2179,6 +2183,10 @@ if variable::is_set("swap_buffer") {
     // пишет вовсе (`ACTIVE` пишет bootloader), — и без OTA создавать его
     // незачем: был бы неиспользуемый код.
     variable::set("shared_flash", if (ota && !ext_ota) || (config && store != "external") { "true" } else { "false" });
+    // Тест флеша в target-тестах трогает раздел, которого нет в исполняемом
+    // образе: `DFU` при OTA во внутреннем flash или `CONFIG` при настройках
+    // во флеше. Внешняя флешь и EEPROM остаются без такого раздела.
+    variable::set("flash_test", if (ota && !ext_ota) || (config && store == "flash") { "true" } else { "false" });
     variable::set("graph", if graph { "true" } else { "false" });
 
     // База flash одна на оба режима: `__bootloader_*` отсчитываются от неё, а не
