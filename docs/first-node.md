@@ -94,5 +94,5 @@
    двигает `MockDriver`. Гоняется только `cargo xtask test host` —
    `docs/conventions.md`, «Host-тесты — только через nextest».
 
-Перед коммитом — четыре команды из `AGENTS.md`, «Порядок проверки перед
+Перед коммитом — четыре команды из [AGENTS.md](../AGENTS.md), «Порядок проверки перед
 коммитом»: узел собирается и в `domain`, и в `crates-cross`.

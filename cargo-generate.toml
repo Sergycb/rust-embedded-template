@@ -2,16 +2,16 @@
 # Нижняя граница — версия, на которой шаблон проверен (она же закреплена в
 # .github/workflows/template.yml); поднимать вместе.
 cargo_generate_version = ">=0.26.0"
-# `exclude` — копируется без Liquid-подстановки (CLAUDE.md), `ignore` — не
-# копируется вовсе (MAINTAINING.md, chip-data-gen); каталог — по имени, без
-# глоба `/**`. Почему что куда — MAINTAINING.md, «Что здесь есть, чего нет в
-# проектах пользователей» и «Плейсхолдеры шаблона».
+# `exclude` — копируется без Liquid-подстановки (файлы с `${{ ... }}` GitHub
+# Actions), `ignore` — не копируется вовсе (MAINTAINING.md, chip-data-gen);
+# каталог — по имени, без глоба `/**`. Почему что куда — MAINTAINING.md,
+# «Что здесь есть, чего нет в проектах пользователей» и «Плейсхолдеры шаблона».
 # `fmt` не задан — сгенерированные `.rs` проходят через rustfmt (умолчание с
 # 0.26). Вывод шаблона и без этого обязан быть чистым: `template-check`
 # генерирует с `--no-fmt`, и огрехи Liquid ловит `cargo xtask lint` в проекте.
 # `audit.yml` и `action.yml` — без Liquid: в них `${{ ... }}` GitHub Actions,
 # а оба файла должны оставаться валидным YAML и в репозитории шаблона.
-exclude = ["CLAUDE.md", ".github/workflows/audit.yml", ".github/actions/private-deps/action.yml"]
+exclude = [".github/workflows/audit.yml", ".github/actions/private-deps/action.yml"]
 # "target"/"crates-cross/target" — сборочный кэш (см. .gitignore), не источник
 # шаблона; без исключения `cargo generate` падает с "Substitution skipped,
 # found invalid syntax", пытаясь Liquid-рендерить бинарные файлы внутри
@@ -21,11 +21,9 @@ exclude = ["CLAUDE.md", ".github/workflows/audit.yml", ".github/actions/private-
 # создал rust-analyzer (`flycheck0`) или `cargo llvm-cov`, остаётся без метки.
 # `.local`/`.remember` — рабочие каталоги инструментов мейнтейнера. В git их
 # нет, но `cargo generate --path .` копирует рабочее дерево целиком, вместе с
-# неотслеживаемыми файлами. `.claude` в этот список больше не входит целиком:
-# `.claude/rules` — под git, это правила по путям для проекта, который
-# получится (а не инструмент мейнтейнера), и обязан доехать. Рабочие файлы
-# Claude Code внутри `.claude` (неотслеживаемые) перечислены ниже поимённо —
-# ровно затем, чтобы не унести заодно и rules.
+# неотслеживаемыми файлами. `.claude` в репозитории больше нет, но Claude Code
+# создаёт его заново как состояние машины; эти файлы перечислены ниже поимённо,
+# чтобы `--path .` не унёс их в сгенерированный проект.
 ignore = [
 	"chip-data-gen",
 	# Таблицы чипов, которые pre-хук подключает через `import`. Нужны только
@@ -54,11 +52,10 @@ ignore = [
 	# Рабочие файлы Claude Code — не источник шаблона, а состояние конкретной
 	# машины мейнтейнера (расписания, реестр агентов, воркчаты, блокировки).
 	# В git их нет, но `cargo generate --path .` копирует рабочее дерево
-	# целиком, вместе с ними. Поимённо, а не каталогом `.claude` целиком —
-	# иначе уехал бы и `.claude/rules` (см. комментарий выше). Список ориентирован
-	# на `.git/info/exclude` (раздел `claude-code-runtime`), но не совпадает с ним
-	# дословно: `settings.local.json` там не перечислен, а `.claude/routines` здесь
-	# взят целиком — шире, чем `routines/.state/` там.
+	# целиком, вместе с ними. Список ориентирован на `.git/info/exclude`
+	# (раздел `claude-code-runtime`), но не совпадает с ним дословно:
+	# `settings.local.json` там не перечислен, а `.claude/routines` здесь взят
+	# целиком — шире, чем `routines/.state/` там.
 	".claude/settings.local.json",
 	".claude/scheduled_tasks.lock",
 	".claude/scheduled_tasks.json",
@@ -70,13 +67,13 @@ ignore = [
 	".claude/agent-memory-local",
 	".claude/first-run",
 	".claude/assistant-daemon-state.json",
-	# Рабочие файлы agent-manager того же образца, что и `.claude` выше: воркчаты
+	# Рабочие файлы agent-manager того же образца: воркчаты
 	# клонов репозитория, планы и состояние сессии лежат в `.kilo` и под git их
 	# нет. В воркчатах лежит целый checkout шаблона, поэтому Liquid из
 	# MAINTAINING.md и chip-select.rhai в нём — уже отрендеренный, и cargo-generate
 	# спотыкался бы о нём дважды: сначала на файлах воркчата, а после падения
-	# `template-check` не проверял бы шаблон вообще. Перечислены поимённо (как
-	# `.claude`), а не каталогом целиком — на месте возможных `.kilo/command` и
+	# `template-check` не проверял бы шаблон вообще. Перечислены поимённо, а не
+	# каталогом целиком — на месте возможных `.kilo/command` и
 	# `.kilo/agent`, которым в сгенерированном проекте самое место.
 	".kilo/worktrees",
 	".kilo/plans",

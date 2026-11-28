@@ -11,6 +11,12 @@
   `{{target}}` (или другой ARM target), подключает `domain` как обычную
   path-зависимость.
 
+Отдельный workspace нужен потому, что `cross` собирается под другой target и не может
+делить `Cargo.lock` и профили с host-частью. Версии зависимостей у корня и `cross`
+объявлены раздельно и не реэкспортируются друг через друга: `domain` не должен быть
+фасадом для инфраструктурных крейтов (`static_cell`, `heapless`), которые `cross`
+использует для оркестрации задач.
+
 **Правило**: `cross` должен оставаться минимальным. `cpu` знает чип: HAL,
 распиновку (`assign_resources!`), драйверы блоков, сырые ручки флеша и систему.
 `bsp` — рычаги платы: объекты под трейтами и портами, которыми можно управлять
@@ -331,6 +337,67 @@ compose-site, а не фрагмент (там же).
 по себе он чистая логика без HAL (из зависимостей — только `embassy-time`), но объявлен в `cross`, потому что
 существует ради драйва аппаратного IWDG и без реализации его трейтов под конкретный
 МК бесполезен.{% endif %}
+
+{%- if ota == "true" or config == "true" or link_port == "true" or has_modbus == "true" or has_protobuf == "true" or has_canopen == "true" %}
+
+### Что это значит в этом проекте
+
+{% if ota == "true" -%}
+- Адаптер обновления — конкретный тип `domain::ota::Updater`, его строит `app` над
+  разделами флеша, которые отдаёт `Board` (`ports::Partitions`); порт перезагрузки
+  `Reboot` для узла OTA реализует `cpu::system`.
+{%- endif %}
+{%- if config == "true" %}
+- Хранилище настроек — конкретный тип `domain::settings::Settings`, его строит `app`
+  над носителем, который отдаёт `Board`.
+{%- endif %}
+{%- if link_port == "true" %}
+- `FrameLink` — канал целых кадров, который держит свой буфер (один на приём и
+  ответ).{% if has_modbus == "true" %} Узел протокола `domain::MODBUS_FRAG` обслуживает его Modbus slave'ом
+  (`domain::modbus::Slave`): обработчик один, трейта под него нет.{% endif %}
+{%- if has_modbus == "true" or has_protobuf == "true" %}
+- {% if graph == "true" %}Граф называет{% else %}Модули задач называют{% endif %} узел по протоколу и транспорту
+  ({% if has_modbus == "true" %}`MODBUS_<транспорт>`{% if has_protobuf == "true" %}, {% endif %}{% endif %}{% if has_protobuf == "true" %}`PROTOBUF_<транспорт>`{% endif %}).
+{%- endif %}
+{%- if has_protobuf == "true" %}
+{%- capture pb_links %}{% if has_uart == "true" or has_usb == "true" %}, адаптер
+  кадрирования `adapters_logic::cobs::Cobs` поверх потока ({% if has_uart == "true" %}UART{% if has_usb == "true" %}, {% endif %}{% endif %}{% if has_usb == "true" %}USB CDC{% endif %}){% endif %}{% if has_tcp == "true" %}, тот же `Cobs`
+  поверх TCP-сервера{% endif %}{% if has_udp == "true" %}, UDP-сокет `adapters_logic::net::UdpLink`{% endif %}{% endcapture %}
+- Канал protobuf — {{ pb_links | remove_first: ", " }}; это `FrameDuplex`:
+  брошенный приём не теряет кадр, ответ уходит из чужого буфера.
+{%- endif %}
+{%- if has_can == "true" and has_canopen != "true" %}
+- Шина CAN — свой порт `CanBus`.
+{%- endif %}
+{%- endif %}
+{%- if protocol == "modbus" %}
+- `ports::Registers` — данные устройства, видимые по Modbus: его реализуют карта
+  проекта в `domain` и обёртки над ней (общая ручка{% if ota == "true" %}, окно OTA{% endif %}), а кадры к нему
+  переводит обработчик `domain::modbus::Slave` (адрес, широковещание, исключения).
+{%- capture mb_links %}{% if modbus_rtu == "true" %}, `adapters_logic::modbus::Rtu` (RTU поверх потока
+  {% if has_uart == "true" %}UART{% if has_usb == "true" %} или {% endif %}{% endif %}{% if has_usb == "true" %}USB CDC{% endif %}){% endif %}{% if modbus_tcp == "true" %}, `adapters_logic::modbus::Tcp` (MBAP поверх потока TCP){% endif %}{% if modbus_udp == "true" %}, `adapters_logic::modbus::Udp` (MBAP в датаграмме){% endif %}{% endcapture %}
+- Канал slave'а — `FrameLink` с кадром «адрес и PDU»: {{ mb_links | remove_first: ", " }}.
+{%- if modbus_master == "true" %}
+- Те же каналы реализуют порт master'а `ModbusClient`, но рабочий master из
+  коробки — только `Rtu` над UART{% if has_usb == "true" %} (над USB CDC — нет `ReadReady` — master'ом он не
+  собирается){% endif %}; TCP- и UDP-каналы шаблона серверные — пишут тому, кто
+  подключился или прислал последнюю датаграмму, а не выбранному slave'у (doc модуля
+  `adapters_logic::modbus`).
+{%- endif %}
+{%- endif %}
+{%- if protocol == "protobuf" %}
+- Сообщения protobuf от хоста разбирает узел `domain::PROTOBUF_FRAG`, а в свои
+  проверенные типы переводит обработчик подсистемы: `domain::protobuf::service` —
+  сведения{% if ota == "true" %}, `domain::protobuf::service::OtaHandler` — команды обновления{% endif %}. Разводит их
+  `domain::protobuf::Service` — логика приложения, а не порт.{% if ota == "true" %} Команды обновления
+  обработчик отдаёт узлу OTA на вход `CMD` и отвечает хосту их исходом.{% endif %}
+{%- endif %}
+{%- if protocol == "canopen" %}
+- `CanBus` — шина CAN под узлом CANopen `domain::CANOPEN_FRAG` (стек `zencan`): его
+  реализует плата поверх CAN-контроллера чипа (`cpu::can`), а на хосте узел
+  проверяется над фейком шины.
+{%- endif %}
+{%- endif %}
 
 ## Третий workspace: `chip-info` (справочник по чипу)
 

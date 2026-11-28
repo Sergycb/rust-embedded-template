@@ -17,7 +17,6 @@ exclude = [
     "crates-host/chip-info/target/**",
     ".local/**",
     ".remember/**",
-    ".claude/**",
     "chip-data/**",
 ]
 respect-gitignore = true
