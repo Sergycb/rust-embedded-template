@@ -36,12 +36,11 @@ Claude Code их покрывает skill `rust-engineering`, см. `CLAUDE.md`)
 блокирующими разделами, `domain::ota::boot::screen_update`; в образ попадает
 только она (`lto` + `--gc-sections` выбрасывают остальное). Типы — `Screening`,
 `ScreenFailure` — тоже в `domain::ota::boot`. Больше `cross` в `domain` ходит только
-через `app` и тесты на плате (`target-tests` собирают над рычагами платы те же
-адаптеры, что `app`); `bsp` от `domain` не зависит — `docs/architecture.md`.
+через `app`; `target-tests` проверяют железо без `domain` и без библиотеки `app`;
+`bsp` от `domain` не зависит — `docs/architecture.md`.
 {%- else %}
-`cross` в `domain` ходит только через `app`{% if config == "true" %} и тесты на плате (`target-tests`
-собирают над носителем платы то же хранилище настроек, что `app`){% endif %}; `bsp` от
-`domain` не зависит — `docs/architecture.md`.
+`cross` в `domain` ходит только через `app`; `target-tests` проверяют железо без
+`domain` и без библиотеки `app`; `bsp` от `domain` не зависит — `docs/architecture.md`.
 {%- endif %}
 
 Полное описание границ, «куда класть код», трейты/порты/адаптеры — `docs/architecture.md`. Источник истины по границам `domain`/`cross` и распределению кода — `docs/architecture.md`.
@@ -125,7 +124,7 @@ Claude Code их покрывает skill `rust-engineering`, см. `CLAUDE.md`)
 | Команда | Что делает |
 |---|---|
 | {% if ota == "true" %}`cargo flash -p boot --release --chip {{chip}}`, затем {% endif %}`cargo run -p app` (исключение из правила выше: запускать в `crates-cross/`) | прошивка руками — необратимо; отдельной команды в `xtask` нет{% if ota == "true" %}. Перед первой прошивкой bootloader'а — `cargo xtask build` из корня: он создаёт ключ подписи, а bootloader, собранный без `ota-public-key.bin`, получает нулевой ключ и отвергает любой образ{% endif %}. Начало образа с `memory.x` здесь не сверяется — это делает `cargo xtask build` |
-| `cargo xtask test target` | тесты внутри МК (`embedded-test` + `probe-rs run`){% if ota == "true" %}; сам заливает bootloader{% if graph == "true" %} без сторожа{% endif %}{% endif %}, после тестов — рабочую {% if ota == "true" %}пару (bootloader{% if graph == "true" %} со сторожем{% endif %} и `app`){% else %}прошивку (`app`){% endif %}, release |
+| `cargo xtask test target` | тесты железа внутри МК (`embedded-test` + `probe-rs run`): тактирование, драйвер времени, запись/чтение флеша; логику поверх железа проверяют host/host-target{% if ota == "true" %}; сам заливает bootloader{% if graph == "true" %} без сторожа{% endif %}{% endif %}, после тестов — рабочую {% if ota == "true" %}пару (bootloader{% if graph == "true" %} со сторожем{% endif %} и `app`){% else %}прошивку (`app`){% endif %}, release |
 | `cargo xtask test host-target` | {% if has_protobuf == "true" %}хост проверяет готовое устройство по протоколу проекта (адрес — `HOST_TARGET_ADDR` или `HOST_TARGET_PORT`, без него сценарии пропускаются){% else %}сценарии хоста написаны только под protobuf, под протокол этого проекта их нет (`crates-host/host-target-tests`) — прогон пустой{% endif %}; начало приложения с `ORIGIN` раздела из `memory.x` сверяет всегда, release-образы шьёт, только если есть пробник{% if has_protobuf == "true" %} (нет — тесты идут против прошитого){% endif %}{% if test_image == "true" %}; собирает и грузит по протоколу тестовый образ `test-ota`{% endif %} |
 | `cargo xtask test all` | `test host`, затем обе строки выше, каждый образ — по разу; без пробника этап `target` пропускается с `ВНИМАНИЕ` |
 | `cargo xtask panic-info` | читает регион `PANIC` с живой платы через `probe-rs` |
@@ -319,12 +318,12 @@ README, «Быстрый старт».
   `cpu::init`{% else %}`cpu::init`{% endif %} — до любого `Flash::new`; не переносить ниже и не убирать —
   `docs/flash.md`, «Банки flash».
 {%- endif %}
-- Паникёр и транспорт лога — в `crates-cross/panic-handler`, состояние паники —
-  в `app` (`crates-cross/app/src/panic.rs`); `HardFault` с причиной и ловушка
-  деления — в `app` (`fault.rs`). Не в `bsp`: с LTO обработчик попал бы в любой
-  бинарник, линкующий `bsp`, а библиотеку `app` линкует `target-tests`, где
-  паникёр даёт `embedded-test` — `docs/clocks.md`, «Ядро: фолты и ловушка
-  деления». Сброс МК — рычаг `cpu::System`.
+- Паникёр, обработчик `HardFault` с причиной и ловушка деления — в `app`
+  (`crates-cross/app/src/panic.rs`, `fault.rs`), не в `bsp`: с LTO обработчик
+  попал бы в любой бинарник, линкующий `bsp`. У `target-tests` паникёр свой —
+  от `embedded-test`, и библиотеку `app` тесты не линкуют; иначе в одном
+  образе оказались бы два `#[panic_handler]` — `docs/clocks.md`, «Ядро: фолты
+  и ловушка деления». Сброс МК — рычаг `cpu::System`.
 - `app` про `embassy-stm32` не знает — ни `use`, ни строки в манифесте; ядро
   берёт напрямую (`cortex-m-rt` — точка входа и `HardFault`, `cortex-m` —
   свободные функции ядра), без обёрток в `bsp` и `cpu` — там же.

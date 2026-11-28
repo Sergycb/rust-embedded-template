@@ -57,7 +57,7 @@ pub fn lint_cross(sh: &xshell::Shell) -> Result<(), anyhow::Error> {
     // Второй проход, только release: профиль release выключает
     // `debug-assertions`/`overflow-checks`, поэтому всё, что за `debug_assert!`
     // или `#[cfg(not(debug_assertions))]` (паникёр release в
-    // `panic-handler`), проверяется только здесь. `bsp` и `cpu` линтуются
+    // `app/src/panic.rs`), проверяется только здесь. `bsp` и `cpu` линтуются
     // вместе с `app`, чтобы получить фичи `app` (`cpu` — в том числе
     // `time-driver`). В `target-tests` такого кода нет — повторный проход над
     // ними повторил бы первый.

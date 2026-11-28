@@ -195,8 +195,8 @@ impl core::fmt::Debug for ExtFlash {
 /// `Board` живёт в `main`, а не вечно.
 static EXTERNAL: StaticCell<ExternalMutex> = StaticCell::new();
 
-/// Подставлена ли шина вместо заглушки — для target-тестов, которым без
-/// микросхемы проверять нечего.
+/// Подставлена ли настоящая шина вместо заглушки: по этому признаку [`init`]
+/// отличает «микросхемы нет» от отказа настоящей шины.
 #[must_use]
 pub fn connected() -> bool {
     TypeId::of::<Bus>() != TypeId::of::<StubBus>()
