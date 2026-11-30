@@ -75,7 +75,15 @@ fn main() -> ! {
     let executor = EXECUTOR.init(Executor::new(usize::MAX as *mut ()));
     let spawner = executor.spawner();
     spawner.spawn(start(spawner).expect("задача start свежая: спавнится один раз"));
-    domain::cpu_load::run(executor, cortex_m::asm::wfe)
+    #[expect(
+        unsafe_code,
+        reason = "единственный поллер исполнителя; см. `domain::cpu_load::run`"
+    )]
+    // SAFETY: `run` поллит исполнитель, и это единственное место в прошивке:
+    // других вызовов `Executor::poll` нет (docs/architecture.md).
+    unsafe {
+        domain::cpu_load::run(executor, cortex_m::asm::wfe)
+    }
 }
 
 /// Первая задача: собирает плату и спавнит узлы — как у `app`, со своими
