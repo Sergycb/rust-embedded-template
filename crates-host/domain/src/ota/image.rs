@@ -2,9 +2,8 @@
 //!
 //! Свои свойства объявляет константой [`Image`] каждый бинарник `app`
 //! (`crates-cross/app/src/main.rs`{% if test_image == "true" %} и
-//! `src/bin/test-ota.rs`{% endif %}) и отдаёт в {% if graph == "true" %}`graph::spawn_all`
-//! (поле `image` `boot:`-объекта графа){% else %}`tasks::spawn_all`{% endif %};
-//! библиотека их не выбирает.
+//! `src/bin/test-ota.rs`{% endif %}) и отдаёт в `graph::spawn_all`
+//! (поле `image` `boot:`-объекта графа); библиотека их не выбирает.
 // {%- if test_image == "true" %}
 //! Бинарников два — рабочий `app` и тестовый `test-ota`, свойства у каждого
 //! свои.

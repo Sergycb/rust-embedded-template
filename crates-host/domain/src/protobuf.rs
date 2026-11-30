@@ -45,7 +45,7 @@ pub use service::{REQUEST_MAX, RESPONSE_MAX, Service};
 //
 // `<L>` — параметр фрагмента: канал платы `domain` не видит. `local` на
 // канале и обработчике — канал вправе быть `!Send` (периферия, сокет).
-// Буфер ответа — память compose-site{% if graph == "true" %} (`static [u8; RESPONSE_MAX]` в графе){% else %} (статик задачи протокола){% endif %}.
+// Буфер ответа — память compose-site (`static [u8; RESPONSE_MAX]` в графе).
 supervisor::supervisor_fragment! {
     name: PROTOBUF_FRAG<L>;
     boot: inputs: struct $crate::protobuf::ProtobufWiring;
