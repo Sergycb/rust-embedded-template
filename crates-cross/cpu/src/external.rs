@@ -290,6 +290,8 @@ pub fn init(bus: ExtFlash, required: u32) {
                     LOST
                 );
             }
+            // TODO(stub): при отказе init оставлять Broken, а не Ready с
+            // capacity = 0 — сейчас причина всплывает позже как OutOfBounds.
             Err(err) => {
                 defmt::error!("cpu: внешняя флеш не отвечает: {} — {=str}", err, LOST);
             }

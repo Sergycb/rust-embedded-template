@@ -4,6 +4,7 @@
 //! (`crates-cross/bsp/src/usb.rs`): от чипа они не зависят, и драйвер —
 //! единственное, что `cpu` сюда отдаёт.
 
+// TODO(stub): драйвер-заглушка; ошибки отправки не должны теряться.
 /// USB-драйвер — заглушка до USB-блока чипа.
 pub type Usb = adapters_hw::usb::stub::UsbDriver;
 {%- assign xs = links | split: "," %}

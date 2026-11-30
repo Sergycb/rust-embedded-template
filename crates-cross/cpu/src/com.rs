@@ -39,6 +39,8 @@ pub mod {{ f[4] }} {
     }
 
     impl embedded_io_async::Write for Serial {
+        // TODO(stub): возвращать NotConnected, а не Ok(buf.len()), когда
+        // появится драйвер: сейчас узел протокола считает ответ отправленным.
         fn write(&mut self, buf: &[u8]) -> impl Future<Output = Result<usize, Self::Error>> {
             core::future::ready(Ok(buf.len()))
         }

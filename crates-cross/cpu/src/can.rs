@@ -39,6 +39,8 @@ pub mod {{ f[4] }} {
             core::future::pending().await
         }
 
+        // TODO(stub): возвращать LinkError::Down, а не Ok(()): сейчас
+        // отправитель считает кадр ушедшим.
         fn send(
             &mut self,
             _: &Self::Frame,
