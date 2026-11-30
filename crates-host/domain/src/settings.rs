@@ -95,12 +95,13 @@
 //! Обрыв питания посреди стирания или переноса записей `sequential-storage`
 //! чинит сам: на `Corrupted` любая его операция зовёт `try_repair` и
 //! повторяет себя; одну битую страницу из двух он тоже разбирает сам, хоть и
-//! не всегда без потери записей. Не починилось — раздел стирается целиком, и
-//! операция идёт уже над пустым: настройки потеряны, а не заперты навсегда, и
-//! узлы читают «ключа нет» — то же, что на новой плате. В лог прошивки — одна
-//! строка о стирании.
-//! `Corrupted` наружу не уходит; не удалось само стирание — наружу ошибка
-//! флеша, и следующая операция попробует снова.
+//! не всегда без потери записей. Не починилось — [`read`](crate::settings::Settings::read)
+//! возвращает [`Error::Corrupted`](crate::settings::Error::Corrupted), стирает
+//! раздел целиком и дальше отдаёт
+//! «ключа нет»: настройки потеряны, а не заперты навсегда, и узлы читают
+//! «ключа нет» — то же, что на новой плате. В лог прошивки — одна строка о
+//! стирании. Не удалось само стирание — наружу ошибка флеша, и следующая
+//! операция попробует снова.
 //!
 //! # Чего здесь нет
 //!
@@ -143,10 +144,34 @@ const SCRATCH: usize = 128;
 /// при каждом сохранении, а раздел здесь — две страницы.
 pub type Key = u32;
 
-/// Ошибка хранилища — ошибка `sequential-storage` над ошибкой флеша.
-/// `Corrupted` [`Settings`] наружу не отдаёт — повреждённый раздел стирается
-/// (см. «Повреждённый раздел» в документации модуля).
-pub type Error<E> = sequential_storage::Error<E>;
+/// Ошибка хранилища.
+///
+/// `Corrupted` [`Settings`] отдаёт один раз — на чтении, которое нашло
+/// повреждённый раздел; раздел при этом стирается, и следующее чтение видит
+/// «ключа нет» (см. «Повреждённый раздел»).
+#[derive(Debug, PartialEq)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub enum Error<E> {
+    /// Флеш отказал.
+    Flash(E),
+    /// Значение не помещается в буфер вызывающего.
+    BufferTooSmall(usize),
+    /// Раздел повреждён и стёрт; настройки потеряны.
+    Corrupted,
+    /// Прочая ошибка `sequential-storage`: переполнение, сериализация, логика.
+    Other(sequential_storage::Error<E>),
+}
+
+impl<E> From<sequential_storage::Error<E>> for Error<E> {
+    fn from(error: sequential_storage::Error<E>) -> Self {
+        match error {
+            sequential_storage::Error::Storage { value, .. } => Self::Flash(value),
+            sequential_storage::Error::BufferTooSmall(len) => Self::BufferTooSmall(len),
+            sequential_storage::Error::Corrupted { .. } => Self::Corrupted,
+            other => Self::Other(other),
+        }
+    }
+}
 
 /// Кеш, который ничего не кеширует (см. раздел «Чего здесь нет»).
 type NoCache = Cache<Uncached, Uncached, Uncached, Key>;
@@ -218,7 +243,7 @@ impl<F: NorFlash> Settings<F> {
     /// чинить больше нечем, и крейт сам советует стереть раздел.
     async fn erase_corrupted(&mut self) -> Result<(), Error<F::Error>> {
         warn!("settings: раздел повреждён и не починился — стёрт, настройки сброшены");
-        self.map.erase_all().await
+        self.map.erase_all().await.map_err(Error::from)
     }
 
     /// Самое длинное значение, которое хранилище запишет и прочитает, байт.
@@ -239,13 +264,14 @@ impl<F: NorFlash> Settings<F> {
     /// любую запись этого хранилища, вызывающему копируется только значение;
     /// не влезло — `BufferTooSmall(длина значения)`.
     ///
-    /// Раздел повреждён — стирается (см. «Повреждённый раздел»), и ключ
-    /// читается как ещё не записанный.
+    /// Раздел повреждён — `Corrupted`: раздел стирается (см. «Повреждённый
+    /// раздел»), и следующее чтение видит ключ как ещё не записанный.
     ///
     /// # Errors
     ///
-    /// Ошибка флеша, если чтение не удалось, или `BufferTooSmall`, если
-    /// значение длиннее буфера, — обрезанного значения не бывает.
+    /// `Corrupted` — раздел был повреждён и стёрт; ошибка флеша, если чтение
+    /// не удалось; `BufferTooSmall`, если значение длиннее буфера, —
+    /// обрезанного значения не бывает.
     pub async fn read<'a>(
         &mut self,
         key: Key,
@@ -254,16 +280,16 @@ impl<F: NorFlash> Settings<F> {
         let found = match self.map.fetch_item::<&[u8]>(&mut self.scratch, &key).await {
             Err(sequential_storage::Error::Corrupted { .. }) => {
                 self.erase_corrupted().await?;
-                None
+                return Err(Error::Corrupted);
             }
-            found => found?,
+            found => found.map_err(Error::from)?,
         };
         let Some(value) = found else {
             return Ok(None);
         };
         let out = scratch
             .get_mut(..value.len())
-            .ok_or(sequential_storage::Error::BufferTooSmall(value.len()))?;
+            .ok_or(Error::BufferTooSmall(value.len()))?;
         out.copy_from_slice(value);
         Ok(Some(out))
     }
@@ -275,7 +301,8 @@ impl<F: NorFlash> Settings<F> {
     /// сохранять настройку в цикле опроса всё же не стоит.
     ///
     /// Раздел повреждён — стирается (см. «Повреждённый раздел»), и значение
-    /// пишется в пустой.
+    /// пишется в пустой; `Corrupted` на записи не отдаётся, потому что запись
+    /// уже выполнена.
     ///
     /// # Errors
     ///
@@ -285,9 +312,12 @@ impl<F: NorFlash> Settings<F> {
         match self.map.store_item(&mut self.scratch, &key, &value).await {
             Err(sequential_storage::Error::Corrupted { .. }) => {
                 self.erase_corrupted().await?;
-                self.map.store_item(&mut self.scratch, &key, &value).await
+                self.map
+                    .store_item(&mut self.scratch, &key, &value)
+                    .await
+                    .map_err(Error::from)
             }
-            done => done,
+            done => done.map_err(Error::from),
         }
     }
 }
@@ -336,7 +366,7 @@ impl NorFlash for NoFlash {
 mod tests {
     use adapters_hw::flash::fake::MemFlash;
 
-    use super::Settings;
+    use super::{Error, Settings};
 
     /// Флеш под `sequential-storage`: две страницы по 256 байт (меньше он не
     /// берёт), слово 8.
@@ -427,7 +457,7 @@ mod tests {
         let refused = settings.read(1, &mut scratch).await;
 
         assert!(
-            matches!(refused, Err(sequential_storage::Error::BufferTooSmall(20))),
+            matches!(refused, Err(Error::BufferTooSmall(20))),
             "{refused:?}"
         );
     }
@@ -462,13 +492,14 @@ mod tests {
     }
 
     /// Раздел целиком в мусоре: `sequential-storage` отвечает `Corrupted` и
-    /// после своего ремонта, и хранилище стирает раздел — чтение даёт «ключа
-    /// нет», запись и чтение дальше работают.
+    /// после своего ремонта, и хранилище отдаёт `Corrupted`, стирает раздел,
+    /// а следующее чтение видит «ключа нет»; запись и чтение дальше работают.
     #[tokio::test]
-    async fn a_garbage_partition_is_erased_and_works_again() {
+    async fn a_garbage_partition_is_reported_then_erased() {
         let mut settings = Settings::new(Flash::filled(0x5A), 0..512);
         let mut scratch = [0u8; 32];
 
+        assert_eq!(settings.read(1, &mut scratch).await, Err(Error::Corrupted));
         assert_eq!(settings.read(1, &mut scratch).await.expect("чтение"), None);
         settings.write(1, b"fresh").await.expect("запись");
         assert_eq!(
