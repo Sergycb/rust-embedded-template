@@ -126,6 +126,19 @@ pub fn build(sh: &xshell::Shell) -> Result<(), anyhow::Error> {
         // Ключ проверяет bootloader — с его release-ELF и сверяем.
         ensure_image_key(&boot_elf, boot_base, &boot_image, &seed)?;
         sign_image(&path, &image, &seed)?;
+    } else {
+        // Подпись прошлого образа не должна пережить пересборку без ключа:
+        // иначе рядом с новым `app.bin` лежит `.sig` от старого.
+        let signature = path.with_extension("bin.sig");
+        match fs::remove_file(&signature) {
+            Ok(()) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => {
+                return Err(err).with_context(|| {
+                    format!("удалить устаревшую подпись {}", signature.display())
+                });
+            }
+        }
     }
     // {%- endif %}
     Ok(())
@@ -142,9 +155,24 @@ pub fn sign() -> Result<(), anyhow::Error> {
     let seed = ensure_signing_key(&root_dir())?
         .context("нет закрытого ключа ota-signing-key.bin — подписывать нечем")?;
     let release = cross_target_dir().join(TARGET).join("release");
-    let path = release.join(APP_ARTIFACT).with_extension("bin");
+    let elf = release.join(APP_ARTIFACT);
+    let path = elf.with_extension("bin");
     let image = fs::read(&path)
         .with_context(|| format!("прочитать {} — сначала cargo xtask build", path.display()))?;
+    // `app.bin` мог остаться от прошлой сборки: ELF после него пересобирали
+    // (`cargo build`), и подпись легла бы на другой код.
+    let current = ota_image(&elf).with_context(|| {
+        format!(
+            "собрать образ из {} — сначала cargo xtask build",
+            elf.display()
+        )
+    })?;
+    anyhow::ensure!(
+        current.image == image,
+        "{} не совпадает с образом из текущего ELF: ELF пересобирался после `cargo xtask build`. \
+         Запустите `cargo xtask build` заново — иначе подпишете не тот код.",
+        path.display(),
+    );
     let boot_elf = release.join("boot");
     let (boot_base, boot_image) = raw_image(&boot_elf)?;
     ensure_image_key(&boot_elf, boot_base, &boot_image, &seed)?;
