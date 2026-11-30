@@ -243,6 +243,10 @@ probe-rs reset --chip {{chip}}
 probe-rs erase --chip {{chip}} --connect-under-reset              # снять плату, зациклившуюся на панике
 ```
 
+После прерванного OTA в `BOOTLOADER_STATE` может остаться `Swap`: `cargo
+flash`/`cargo run` его не стирают и bootloader обменяет залитый образ с прежним
+`DFU`. Перед такой прошивкой — `probe-rs erase --connect-under-reset`.
+
 `build` не только собирает: он печатает, сколько release-образ занимает от раздела, в
 который линкуется (`app: 12.8 KiB из 128.0 KiB {% if ota == "true" %}ACTIVE{% else %}FLASH{% endif %} (10.0%)`){% if ota == "true" %}, кладёт рядом с ELF сырой
 `app.bin` для доставки по OTA и создаёт при первой сборке
