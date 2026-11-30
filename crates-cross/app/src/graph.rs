@@ -426,6 +426,48 @@ const SOCKET_BUFFER: usize = 1024;
 // Подключили к `CMD` своего клиента — прибавьте его к числу здесь. Константа, а не
 // выражение в `fragments:`: аргумент фрагмента — литерал или одно имя.
 const OTA_CMD_PARKED: usize = ::domain::ota::cmd_parked({{ ota_cmd_clients }});
+
+// Номера клиентов OTA: узлы протоколов, копии пула HTTP, SSH и MQTT. Дубль
+// сделал бы два узла одним клиентом, и `Busy` перестал бы отделять чужой приём.
+#[rustfmt::skip]
+const OTA_CLIENTS: &[u8] = &[
+{%- assign client = 0 %}
+{%- for l in xs %}
+{%- assign f = l | split: ":" %}
+{%- if f[3] != "none" %}
+    {{ client }},
+{%- assign client = client | plus: 1 %}
+{%- endif %}
+{%- endfor %}
+{%- if net_services contains "rest" %}
+{%- assign http = http_connections | plus: 0 %}
+{%- assign last = http | minus: 1 %}
+{%- for i in (0..last) %}
+    {{ rest_ota_client | plus: i }},
+{%- endfor %}
+{%- endif %}
+{%- if net_services contains "ssh" %}
+    {{ ssh_ota_client }},
+{%- endif %}
+{%- if net_services contains "mqtt" %}
+    {{ mqtt_ota_client }},
+{%- endif %}
+];
+
+const _: () = {
+    let mut i = 0;
+    while i < OTA_CLIENTS.len() {
+        let mut j = i + 1;
+        while j < OTA_CLIENTS.len() {
+            assert!(
+                OTA_CLIENTS[i] != OTA_CLIENTS[j],
+                "клиенты OTA не уникальны: два узла получили один номер"
+            );
+            j += 1;
+        }
+        i += 1;
+    }
+};
 {%- endif %}
 
 /// Как часто тикер графа опрашивает сторожей узлов и кормит железо.
