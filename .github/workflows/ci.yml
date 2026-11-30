@@ -25,6 +25,7 @@ jobs:
   host:
     name: Host (fmt, clippy, tests)
     runs-on: ubuntu-latest
+    if: github.repository != 'Sergycb/rust-embedded-template'
     concurrency:
       group: {% raw %}${{ github.workflow }}-${{ github.ref }}-host{% endraw %}
       cancel-in-progress: true
@@ -113,6 +114,7 @@ jobs:
   typos:
     name: Typos
     runs-on: ubuntu-latest
+    if: github.repository != 'Sergycb/rust-embedded-template'
     concurrency:
       group: {% raw %}${{ github.workflow }}-${{ github.ref }}-typos{% endraw %}
       cancel-in-progress: true
@@ -133,6 +135,7 @@ jobs:
   docs:
     name: Docs (rumdl)
     runs-on: ubuntu-latest
+    if: github.repository != 'Sergycb/rust-embedded-template'
     concurrency:
       group: {% raw %}${{ github.workflow }}-${{ github.ref }}-docs{% endraw %}
       cancel-in-progress: true
@@ -146,6 +149,7 @@ jobs:
   cross:
     name: Cross (fmt, clippy, build)
     runs-on: ubuntu-latest
+    if: github.repository != 'Sergycb/rust-embedded-template'
     concurrency:
       group: {% raw %}${{ github.workflow }}-${{ github.ref }}-cross{% endraw %}
       cancel-in-progress: true
@@ -239,7 +243,7 @@ jobs:
     # PR из форка на свой раннер с платой не пускаем: чужой код исполнился бы
     # на машине с пробником. На push объекта pull_request нет, сравнение с
     # null даёт true, и джоб идёт как раньше.
-    if: vars.HIL == 'true' && github.event.pull_request.head.repo.fork != true
+    if: github.repository != 'Sergycb/rust-embedded-template' && vars.HIL == 'true' && github.event.pull_request.head.repo.fork != true
     runs-on: [self-hosted, stm32]
     # Запас на прошивку и оба этапа тестов; зависший пробник иначе держал бы
     # единственный раннер (и группу hil) до шести часов, а то и дольше.

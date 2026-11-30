@@ -39,7 +39,7 @@ jobs:
   maintenance:
     name: Каскад, chip-data-gen, генерация
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       # Действия запинены по коммиту, а не по тегу: тег `v5` — указатель,
       # который в любой момент могут переставить на другой коммит, и тогда

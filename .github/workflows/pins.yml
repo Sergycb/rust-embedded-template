@@ -55,6 +55,7 @@ jobs:
   pins:
     name: Отладочный порт и кварц
     runs-on: ubuntu-latest
+    if: github.repository != 'Sergycb/rust-embedded-template'
     timeout-minutes: 20
     steps:
       # По коммиту, а не по тегу: тег переставляем, и тогда прогон без правок
