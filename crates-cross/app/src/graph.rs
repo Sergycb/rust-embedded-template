@@ -485,8 +485,8 @@ const WATCHDOG_CHECK_EVERY: Duration = Duration::from_millis(100);
 // заметит застой узла, и сброс приходит от железа — ни один узел не назван причиной, а
 // диагностика `supervisor` оказывается мёртвым кодом.
 //
-// Узлов с `watchdog:` в списке `fragments:` выше ровно два; новый фрагмент со
-// своим `watchdog:` обязан встать в этот assert — иначе его дедлайн проверит
+// Таймауты всех узлов с `watchdog:` в списке `fragments:` выше. Новый фрагмент
+// со своим `watchdog:` обязан встать в этот массив — иначе его дедлайн проверит
 // один только этот комментарий. `<` на `Duration` в `const` не работает (нет
 // const-трейтов), поэтому сравниваются микросекунды — как в `HW_TIMEOUT_US`,
 // а не тики, чья частота зависит от фичи `tick-hz-*`.
@@ -495,15 +495,26 @@ const WATCHDOG_CHECK_EVERY: Duration = Duration::from_millis(100);
 // на верхнем пределе семейства. Embassy заряжает IWDG от номинальной частоты
 // LSI, а реальная плавает (у F4 до 47 кГц при номинале 32), и на номинале
 // цепочка сходилась бы там, где на быстром LSI железо её опережает.
-const _: () = assert!(
-    ::domain::heartbeat::WATCHDOG.as_micros() + WATCHDOG_CHECK_EVERY.as_micros()
-        < cpu::wdg::HW_TIMEOUT_MIN_US
-        && ::domain::cpu_load::WATCHDOG.as_micros() + WATCHDOG_CHECK_EVERY.as_micros()
-            < cpu::wdg::HW_TIMEOUT_MIN_US,
-    "таймаут узла плюс WATCHDOG_CHECK_EVERY обязан быть меньше cpu::wdg::HW_TIMEOUT_MIN_US (таймаут \
-     IWDG при самом быстром LSI): иначе железо сбросит МК раньше, чем узел заметит зависшую задачу, и \
-     сброс придёт от железа, а не от supervisor"
-);
+#[rustfmt::skip]
+const WATCHDOG_TIMEOUTS: &[Duration] = &[
+    ::domain::heartbeat::WATCHDOG,
+    ::domain::cpu_load::WATCHDOG,
+];
+
+const _: () = {
+    let mut i = 0;
+    while i < WATCHDOG_TIMEOUTS.len() {
+        assert!(
+            WATCHDOG_TIMEOUTS[i].as_micros() + WATCHDOG_CHECK_EVERY.as_micros()
+                < cpu::wdg::HW_TIMEOUT_MIN_US,
+            "таймаут узла плюс WATCHDOG_CHECK_EVERY обязан быть меньше \
+             cpu::wdg::HW_TIMEOUT_MIN_US (таймаут IWDG при самом быстром LSI): иначе железо \
+             сбросит МК раньше, чем узел заметит зависшую задачу, и сброс придёт от железа, \
+             а не от supervisor"
+        );
+        i += 1;
+    }
+};
 
 {%- if ota == "true" %}
 
