@@ -99,7 +99,6 @@ async fn start(spawner: Spawner) {
     cpu::external::init(board.ext_flash_bus, app::layout::ext_flash_end());
 {%- endif %}
     info!("app: {}", board.cpu_info);
-{%- if graph == "true" %}
     let boot = app::Boot {
         board,
         image: IMAGE,
@@ -107,7 +106,4 @@ async fn start(spawner: Spawner) {
     if let Err(err) = app::spawn_all(&spawner, boot) {
         defmt::panic!("app: spawn_all: {}", defmt::Display2Format(&err));
     }
-{%- else %}
-    app::spawn_all(spawner, board, IMAGE);
-{%- endif %}
 }

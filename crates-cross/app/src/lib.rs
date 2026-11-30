@@ -1,6 +1,6 @@
 //! Библиотека пакета `app`: всё, что не запуск.
 //!
-//! Узлы{% if graph == "true" %} (граф){% else %} (задачи){% endif %}, паникёр и логгер, обработчик `HardFault`, границы
+//! Узлы (граф), паникёр и логгер, обработчик `HardFault`, границы
 //! разделов и их носители, псевдонимы чипа и платы. Запуск — `#[entry]`
 //! бинарника (`src/main.rs`{% if test_image == "true" %} и `src/bin/test-ota.rs`{% endif %}); паникёр, логгер и
 //! обработчики фолтов приходят в бинарник отсюда, ровно по разу — «один
@@ -15,9 +15,7 @@
 )]
 
 pub mod fault;
-{%- if graph == "true" %}
 mod graph;
-{%- endif %}
 pub mod layout;
 {%- if has_app_net == "true" %}
 mod net;
@@ -27,17 +25,10 @@ pub mod panic;
 mod registers;
 {%- endif %}
 pub mod storage;
-{%- if graph != "true" %}
-mod tasks;
-{%- endif %}
 
-// Узлы бинарник только спавнит: модуль {% if graph == "true" %}графа{% else %}задач{% endif %} закрыт, наружу — `spawn_all`{% if graph == "true" and ota == "true" %} и
+// Узлы бинарник только спавнит: модуль графа закрыт, наружу — `spawn_all`{% if ota == "true" %} и
 // его `boot:`-объект{% endif %}.
-{%- if graph == "true" %}
 pub use graph::{% if ota == "true" %}{Boot, spawn_all}{% else %}spawn_all{% endif %};
-{%- else %}
-pub use tasks::spawn_all;
-{%- endif %}
 
 // Версия пакета и коммит, из которого собран образ (`build::PKG_VERSION`,
 // `build::SHORT_COMMIT`), — модуль `build`, который `shadow-rs` подставляет

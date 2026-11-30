@@ -73,7 +73,7 @@ cpu = { workspace = true, features = ["time-driver"] }
 bsp = { workspace = true }
 domain = { workspace = true }
 # Буферы канала COBS меряются кодеком (`ports::cobs::rx_len/tx_len` в
-# graph.rs / tasks/protobuf.rs) — прямо, а не транзитивно: имя крейта в коде
+# graph.rs) — прямо, а не транзитивно: имя крейта в коде
 # `app` обязано быть своей зависимостью. Псевдонимы графа над `ports::Cpu` —
 # тоже отсюда.
 ports = { workspace = true }
@@ -94,7 +94,7 @@ embedded-storage = { workspace = true }
 {%- endif %}
 {%- if protocol_link == "true" %}
 # Каналы протоколов над потоком, CDC или сокетом строит приложение в своей
-# памяти ({% if graph == "true" %}привязка узла в src/graph.rs{% else %}задача протокола в src/tasks/{% endif %}) и отдаёт узлам готовыми.
+# памяти (привязка узла в src/graph.rs) и отдаёт узлам готовыми.
 adapters-logic = { workspace = true }
 {%- endif %}
 {%- if has_udp == "true" %}
@@ -103,7 +103,6 @@ adapters-logic = { workspace = true }
 embassy-net = { workspace = true }
 {%- endif %}
 shadow-rs = { workspace = true }
-{%- if graph == "true" %}
 # Граф задач в graph.rs — настоящий код, а не пример: compose-site фрагментов
 # из `domain`, блок `watchdog:`, `spawn_all` в задаче `start` бинарника.
 #
@@ -113,13 +112,6 @@ shadow-rs = { workspace = true }
 # (`observe:`), `HardwareWatchdog` — он реэкспортирует публичными путями.
 # Реализация трейта над IWDG живёт в `cpu` (cpu/src/wdg.rs), и там `watchdog`
 # стоит прямой зависимостью; граф получает оттуда готовый тип.
-{%- elsif ota == "true" %}
-# `supervisor::Readiness` в контексте узла OTA (src/tasks/ota.rs).
-{%- else %}
-# Код `app` в этой конфигурации `supervisor` не называет: зависимость лишь
-# включает фичи из `[workspace.dependencies]` (crates-cross/Cargo.toml) тому же
-# крейту, что у `domain`.
-{%- endif %}
 supervisor = { workspace = true }
 #
 # `embassy-stm32` здесь нет и быть не должно: про чип знает `cpu`, а
@@ -127,16 +119,10 @@ supervisor = { workspace = true }
 # Драйвер времени (`time-driver-any`) включает фича `cpu/time-driver` — см.
 # `cpu/Cargo.toml`, почему она не в воркспейсе{% if ota == "true" %} и не безусловная{% endif %}.
 
-{%- if ota == "true" and graph != "true" %}
-# Входы команд узла OTA (`tasks::ota::CMD` и `ASK`): модуль задачи объявляет
-# их `static` сам — с тем же мьютексом, что у `supervisor`, иначе типы полей `cmd`
-# и `ask` контекста узла не сойдутся.
-sync-request = { workspace = true }
-{%- endif %}
 {%- if has_modbus == "true" or ota == "true" or config == "true" %}
 # Мьютексы того, что проект заводит один раз на запуск: {% if has_modbus == "true" %}карта регистров
-# (src/registers.rs){% endif %}{% if ota == "true" %}{% if has_modbus == "true" %}; {% endif %}разделы обновления (src/storage.rs){% if graph != "true" %} и входы
-# узла OTA (src/tasks/ota.rs){% if has_canopen == "true" %}, метки ребра `ASK` у задач CANopen (src/tasks/canopen.rs){% endif %}{% endif %}{% endif %}{% if config == "true" %}{% if has_modbus == "true" or ota == "true" %}; {% endif %}носитель
+# (src/registers.rs){% endif %}{% if ota == "true" %}{% if has_modbus == "true" %}; {% endif %}разделы
+# обновления (src/storage.rs){% endif %}{% if config == "true" %}{% if has_modbus == "true" or ota == "true" %}; {% endif %}носитель
 # настроек (src/storage.rs){% endif %}.
 embassy-sync = { workspace = true }
 {%- endif %}

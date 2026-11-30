@@ -96,9 +96,7 @@ pub struct Cpu<M: RawMutex> {
     seed: u64,
 {%- endif %}
     system: crate::system::System,
-{%- if graph == "true" %}
     watchdog: crate::wdg::UnarmedBoardWatchdog,
-{%- endif %}
     _mutex: PhantomData<M>,
 }
 
@@ -138,11 +136,9 @@ impl<M: RawMutex> ports::Cpu for Cpu<M> {
     type Ethernet = crate::eth::Ethernet;
 {%- endif %}
     type System = crate::system::System;
-{%- if graph == "true" %}
     type Watchdog = crate::wdg::UnarmedBoardWatchdog;
-{%- endif %}
 
-    const WATCHDOG_MIN_TIMEOUT_US: u64 = {% if graph == "true" %}crate::wdg::HW_TIMEOUT_MIN_US{% else %}0{% endif %};
+    const WATCHDOG_MIN_TIMEOUT_US: u64 = crate::wdg::HW_TIMEOUT_MIN_US;
 
     fn uid(&self) -> [u8; 12] {
         self.info.uid
@@ -165,9 +161,7 @@ impl<M: RawMutex> ports::Cpu for Cpu<M> {
             ethernet: self.ethernet,
 {%- endif %}
             system: self.system,
-{%- if graph == "true" %}
             watchdog: self.watchdog,
-{%- endif %}
 {%- if has_net == "true" %}
             seed: self.seed,
 {%- endif %}
@@ -228,7 +222,7 @@ pub fn init_with<M: RawMutex>() -> Cpu<M> {
     // Дамп в лог — не отладочный мусор, а штатная сводка старта: по нему
     // видно, что получили делители. Включите в `config()` кварц
     // (`rcc.hse`) и он не заведётся — до дампа не дойдёт: `embassy_stm32::init`
-    // ждёт `HSERDY` без таймаута и без отката на HSI, и плата висит молча{% if ota == "true" and graph == "true" %}
+    // ждёт `HSERDY` без таймаута и без отката на HSI, и плата висит молча{% if ota == "true" %}
     // (в release её сбросит сторож, запущенный bootloader-ом){% endif %}.
     // В `CpuInfo` уходит только `sys` числом: целый `Clocks` — тип HAL,
     // генерируется под чип.
@@ -270,9 +264,7 @@ pub fn init_with<M: RawMutex>() -> Cpu<M> {
 {%- endif %}
     let ethernet = crate::eth::new(uid);
 {%- endif %}
-{%- if graph == "true" %}
     let watchdog = crate::wdg::UnarmedBoardWatchdog::new(r.watchdog);
-{%- endif %}
 
     // `usize` на Cortex-M — 32 бита, усечения нет.
     #[expect(
@@ -309,9 +301,7 @@ pub fn init_with<M: RawMutex>() -> Cpu<M> {
         seed,
 {%- endif %}
         system: crate::system::System,
-{%- if graph == "true" %}
         watchdog,
-{%- endif %}
         _mutex: PhantomData,
     }
 }

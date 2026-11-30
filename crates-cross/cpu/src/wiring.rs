@@ -13,7 +13,7 @@
 //! под блок с реальными именами выводов печатает
 //! `cargo xtask pins <БЛОК> --snippet`; переносится в макрос ниже только сама
 //! группа.
-{%- else %}{% capture blocks %}{% if graph == "true" %}, сторожевой таймер{% endif %}{% if external_flash == "true" %}, шину внешней флеши{% endif %}{% if has_net == "true" %}{% if rng_irq != "" %}, RNG{% endif %}{% endif %}{% endcapture %} Шаблон кладёт сюда блоки того, что нужно ему самому:
+{%- else %}{% capture blocks %}, сторожевой таймер{% if external_flash == "true" %}, шину внешней флеши{% endif %}{% if has_net == "true" %}{% if rng_irq != "" %}, RNG{% endif %}{% endif %}{% endcapture %} Шаблон кладёт сюда блоки того, что нужно ему самому:
 //! {{ blocks | remove_first: ", " }}{% if links != "" %}{% if blocks != "" %} и {% endif %}блоки выбранных транспортов (группа на транспорт){% endif %}, —
 //! без выводов: их выбирает плата. Заготовку с выводами и DMA-каналами печатает
 //! `cargo xtask pins <БЛОК> --snippet`; из неё в группу переносятся поля.
@@ -34,9 +34,7 @@ assign_resources! {
     // Пример: `sensor: SensorResources { i2c: I2C1, scl: PB6, sda: PB7 },`
     board: BoardResources {}
 {%- else %}
-{%- if graph == "true" %}
     watchdog: WatchdogResources { iwdg: {{watchdog_peripheral}} },
-{%- endif %}
 {%- if external_flash == "true" %}
     // Шина внешней флеши (`cpu::external`): выводы и DMA — `cargo xtask pins {{ext_flash_block}} --snippet`.
     ext_flash: ExtFlashResources { {% if ext_flash_bus == "spi" %}spi{% elsif ext_flash_bus == "quadspi" %}qspi{% else %}ospi{% endif %}: {{ext_flash_block}} },

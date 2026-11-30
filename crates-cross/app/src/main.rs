@@ -143,8 +143,6 @@ async fn start(spawner: Spawner) {
     // Следом — на чём именно: чип и его заводской номер, по которому
     // экземпляр платы отличается от соседнего.
     info!("app: {}", board.cpu_info);
-{%- if graph == "true" %}
-
     // Граф задач — единственное место, где в этом проекте появляются задачи.
     // Голый `spawner.spawn(..)` рядом с ним завёл бы вторую, неуправляемую
     // ветку: без `deps:` и `watchdog:` (см. `src/graph.rs`).
@@ -183,10 +181,4 @@ async fn start(spawner: Spawner) {
 {%- endif %}
         defmt::panic!("app: spawn_all: {}", defmt::Display2Format(&err));
     }
-{%- else %}
-
-    // Узлы спавнит `tasks::spawn_all` — по модулю на задачу, — а `board`
-    // уезжает туда целиком{% if ota == "true" %}, со свойствами образа рядом{% endif %}.
-    app::spawn_all(spawner, board{% if ota == "true" %}, IMAGE{% endif %});
-{%- endif %}
 }

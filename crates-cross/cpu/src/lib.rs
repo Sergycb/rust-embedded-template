@@ -56,9 +56,7 @@ pub mod system;
 {%- if has_usb == "true" %}
 pub mod usb;
 {%- endif %}
-{%- if graph == "true" %}
 pub mod wdg;
-{%- endif %}
 
 pub use cpu::{Cpu, CpuInfo, init, init_with};
 pub use embassy_sync::blocking_mutex::raw::ThreadModeRawMutex;

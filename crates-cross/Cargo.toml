@@ -248,9 +248,8 @@ assign-resources = { version = "0.5.0" }
 
 # Крейты из личной библиотеки ({{rust_lib}}). `supervisor` объявлен и в
 # корневом workspace'е — для фрагментов `domain`, ревизия та же; здесь — с
-# фичами прошивки{% if graph == "true" %}, рядом — `watchdog`, нужный только ей{% elsif ota == "true" %}, рядом — `sync-request`, нужный только ей{% endif %}.
+# фичами прошивки, рядом — `watchdog`, нужный только ей.
 #
-{%- if graph == "true" %}
 # `supervisor` — вместо трёх сторонних крейтов: `embassy-supervisor`
 # (упорядоченный старт по графу), `embassy-task-watchdog` (мультиплексор
 # watchdog'ов — здесь блок `watchdog:` в том же макросе) и `ector`
@@ -264,13 +263,6 @@ assign-resources = { version = "0.5.0" }
 # `spawn_all` печатает задача `start` бинарника `app`, имя узла, переставшего кормить сторож, перед
 # аппаратным сбросом — `before_reset` в `cpu::wdg`, застой и восстановление
 # узла — наблюдатель `observe:` в `graph.rs`, исход прогона — тело задачи.
-{%- else %}
-# `supervisor` — контексты узлов из `domain` и
-# каналы между узлами; узлы спавнит `tasks::spawn_all` (`app/src/tasks.rs`).
-#
-# Фичи `defmt` у `supervisor` нет: библиотека сама ничего не печатает. Что
-# видно в логе, решает прошивка — исход прогона пишет тело задачи.
-{%- endif %}
 #
 # * `metadata-name` — имя узла из DSL попадает в
 #   `embassy_executor::Metadata`, то есть в defmt-виды задач и в дампы, где
@@ -284,36 +276,22 @@ assign-resources = { version = "0.5.0" }
 #   которому нужен `Send`.
 #   Фича включает `LocalResourceSlot` и снимает у `supervisor`
 #   `forbid(unsafe_code)` до `deny` (у слота один документированный
-#   `unsafe impl Sync`){% if graph == "true" %}, а макрос эмитит по `unsafe`-блоку на каждый такой
+#   `unsafe impl Sync`), а макрос эмитит по `unsafe`-блоку на каждый такой
 #   `static` (`LocalResourceSlot::empty()`) в `app`: обязательство «значение
 #   живёт на исполнителе, спавнящем узлы» лежит в `app`, а не в
 #   библиотеке.{% if shared_flash == "true" %} Это то же допущение «один исполнитель», что у
-#   неблокирующего мьютекса флеша (docs/hardware.md).{% endif %}{% else %}. Фичу просят и фрагменты `domain` (их слоты
-#   `local`); без графа статиков слотов в `app` нет.{% endif %}
+#   неблокирующего мьютекса флеша (docs/hardware.md).{% endif %}
 #
 # * Слова DSL — под фичами, все выключены по умолчанию: фичи слов своих
 #   фрагментов включает `domain` (crates-host/domain/Cargo.toml), а здесь —
-#   слова самого графа{% if graph == "true" %} (блок `watchdog:` — `watchdog`){% endif %}. Слово без фичи — ошибка
-#   компиляции с её именем.{% if ota == "true" and graph != "true" %} `startup` — ради `supervisor::Readiness`,
-#   которую без графа строит `app` (src/tasks/ota.rs).{% endif %}
+#   слова самого графа (блок `watchdog:` — `watchdog`). Слово без фичи — ошибка
+#   компиляции с её именем.
 supervisor       = { git = "{{rust_lib}}.git", rev = "{{rust_lib_rev}}", features = [
 	"metadata-name",
 	"local-resources",
-{%- if graph == "true" %}
 	"watchdog",
-{%- endif %}
-{%- if ota == "true" and graph != "true" %}
-	"startup",
-{%- endif %}
 ] }
-{%- if graph == "true" %}
 watchdog         = { git = "{{rust_lib}}.git", rev = "{{rust_lib_rev}}" }
-{%- endif %}
-{%- if ota == "true" and graph != "true" %}
-# Входы команд узла OTA (`app`, src/tasks/ota.rs) — `static` модуля задачи.
-# Тот же git, что у `supervisor`, — один крейт в дереве.
-sync-request     = { git = "{{rust_lib}}.git", rev = "{{rust_lib_rev}}" }
-{%- endif %}
 {%- if external_flash == "true" %}
 
 # Драйвер внешней флеши Winbond W25Q (W25Q10..W25Q128) по SPI или QSPI —

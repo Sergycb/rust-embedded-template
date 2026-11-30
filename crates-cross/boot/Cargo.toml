@@ -12,8 +12,7 @@ workspace = true
 # Не запускать сторож перед прыжком в образ. Нужна тестам на плате: `cargo
 # xtask test target` собирает bootloader с ней (`target-tests` кормить сторож не
 # умеют); руками — для отладки bootloader'а и раннего старта (docs/hardware.md).
-# Релиз и `cargo xtask build` её не включают.{% if graph != "true" %} Сторожа в
-# bootloader'е этого проекта нет вовсе, и фича ничего не меняет.{% endif %}
+# Релиз и `cargo xtask build` её не включают.
 no-watchdog = []
 
 [[bin]]

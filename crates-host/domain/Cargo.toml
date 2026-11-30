@@ -88,9 +88,7 @@ defmt = { workspace = true, optional = true }
 # блок `watchdog:`) просит `crates-cross/Cargo.toml`.
 supervisor = { workspace = true, features = [
     "local-resources",
-    # {%- if graph == "true" %}
     "watchdog",
-    # {%- endif %}
     # {%- if ota == "true" %}
     "startup",
     "request",

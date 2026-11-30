@@ -1,21 +1,13 @@
 //! Период замера, счётчик тиков сна и снимок обоих счётчиков: то, что узел
-// {%- if graph == "true" %}
 //! `CPU_LOAD` читает раз в интервал, и его таймаут у сторожа.
-// {%- else %}
-//! `CPU_LOAD` читает раз в интервал, и цикл замера без графа — `log_load`.
-// {%- endif %}
 
 use core::sync::atomic::Ordering;
 
 use embassy_time::{Duration, Instant};
 use portable_atomic::AtomicU32;
 
-// {%- if graph != "true" %}
-use super::load::CpuLoad;
-// {%- endif %}
 use super::load::Sample;
 
-// {%- if graph == "true" %}
 /// Сколько узлу позволено не отмечаться, прежде чем это будет замечено.
 ///
 /// Узел не падает и не перезапускается (у него нет `restart:`): самый длинный
@@ -29,20 +21,14 @@ use super::load::Sample;
 /// (`docs/hardware.md`) — его держит `const`-assert в `app/src/graph.rs`, где
 /// видны оба конца.
 pub const WATCHDOG: Duration = Duration::from_secs(7);
-// {%- endif %}
 
 /// Как часто снимаются счётчики.
 ///
-// {%- if graph == "true" %}
 /// Заодно это период отметок у сторожа узла: отметка ставится на каждом
-/// замере. Второе следствие — разрешение самой оценки:
-// {%- else %}
-/// Отсюда и разрешение самой оценки:
-// {%- endif %}
-/// усреднение идёт по `SAMPLE_INTERVAL`, и профиль с характерным временем
-/// меньше него в эти проценты не попадёт.
+/// замере. Второе следствие — разрешение самой оценки: усреднение идёт по
+/// `SAMPLE_INTERVAL`, и профиль с характерным временем меньше него в эти
+/// проценты не попадёт.
 pub(super) const SAMPLE_INTERVAL: Duration = Duration::from_millis(500);
-// {%- if graph == "true" %}
 
 // Левое звено цепочки таймаутов, проверенное компилятором: `<` на `Duration`
 // в `const` не работает (нет const-трейтов), поэтому сравниваются тики.
@@ -50,7 +36,6 @@ const _: () = assert!(
     SAMPLE_INTERVAL.as_ticks() < WATCHDOG.as_ticks(),
     "таймаут узла CPU_LOAD обязан быть больше периода его отметок"
 );
-// {%- endif %}
 
 /// Счётчик тиков, проведённых исполнителем во сне.
 ///
@@ -83,13 +68,8 @@ pub fn record_sleep_ticks(delta_ticks: u64) {
 
 /// Счётчик, который читает узел `CPU_LOAD`.
 ///
-// {%- if graph == "true" %}
-/// `'static` — потому что узел берёт его ресурсным слотом графа, а слот
-/// живёт в `static`.
-// {%- else %}
-/// `'static` — потому что ссылку уносит задача замера, а аргументы задач
-/// обязаны быть `'static`.
-// {%- endif %}
+/// `'static` — потому что узел берёт его ресурсным слотом графа, а слот живёт
+/// в `static`.
 #[must_use]
 pub fn sleep_ticks() -> &'static SleepTicks {
     &SLEEP_TICKS
@@ -123,28 +103,6 @@ pub unsafe fn run(executor: &'static embassy_executor::raw::Executor, wait: impl
         record_sleep_ticks(Instant::now().as_ticks().saturating_sub(before));
     }
 }
-
-// {%- if graph != "true" %}
-/// Замер загрузки: спавнится из `tasks::spawn_all` в `app` (через
-/// `#[embassy_executor::task]`, потому что `Spawner::spawn` берёт токен, а не
-/// функцию), а значение уходит в лог — публиковать ему некуда.
-///
-/// Не автомат: контекста у него нет, а одно состояние с тактом — ровно этот
-/// цикл.
-///
-/// Строка на каждом интервале — сознательное исключение из правила «пустой узел
-/// молчит»: здесь она и есть результат измерения, и иначе его негде увидеть.
-/// Понадобится значение в коде — уберёте.
-pub async fn log_load(sleep_ticks: &SleepTicks) {
-    let mut cpu_load = CpuLoad::new();
-    loop {
-        embassy_time::Timer::after(SAMPLE_INTERVAL).await;
-        if let Some(percent) = cpu_load.sample(snapshot(sleep_ticks)) {
-            defmt_or_log::info!("cpu_load: загрузка {}%", percent);
-        }
-    }
-}
-// {%- endif %}
 
 /// Снимок обоих счётчиков.
 ///

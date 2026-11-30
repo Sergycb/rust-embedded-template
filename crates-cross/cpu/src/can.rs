@@ -9,7 +9,7 @@
 //! паузу, а не крутила цикл. Контроллер, чьё включение ждёт линию (bxCAN),
 //! включается при первом обмене, а не в `cpu::init`.
 //! **Куда смотреть.** Подмодуль транспорта здесь же, `cargo xtask pins`;
-//! {% if has_canopen == "true" %}`crates-cross/app/src/{% if graph == "true" %}graph.rs{% else %}tasks/canopen.rs{% endif %}`, `crates-host/canopen`{% else %}`ports::CanBus`{% endif %}.
+//! {% if has_canopen == "true" %}`crates-cross/app/src/graph.rs`, `crates-host/canopen`{% else %}`ports::CanBus`{% endif %}.
 {%- assign xs = links | split: "," %}
 {%- for l in xs %}
 {%- assign f = l | split: ":" %}

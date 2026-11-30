@@ -9,7 +9,7 @@
 //! cargo run --manifest-path chip-data-gen/Cargo.toml --bin template-check
 //! cargo run --manifest-path chip-data-gen/Cargo.toml --bin template-check -- --quick
 //! cargo run --manifest-path chip-data-gen/Cargo.toml --bin template-check -- --smoke
-//! cargo run --manifest-path chip-data-gen/Cargo.toml --bin template-check -- --only modbus,no-graph
+//! cargo run --manifest-path chip-data-gen/Cargo.toml --bin template-check -- --only modbus
 //! cargo run --manifest-path chip-data-gen/Cargo.toml --bin template-check -- stm32g071rb
 //! ```
 //!
@@ -31,14 +31,14 @@
 //! Cortex-M0+, раздел настроек с OTA на равных секторах и без OTA (оба — в
 //! хвосте flash), с OTA на неравных (в мелких секторах перед ACTIVE), во
 //! внутренней EEPROM и на внешней флеши (драйвер W25Q над шиной-заглушкой — SPI, QUADSPI,
-//! OCTOSPI), подпись образа (с графом и без) и чип, у которого
-//! стёртый флеш читается нулями, два протокола поверх UART (Modbus и protobuf),
+//! OCTOSPI), подпись образа и чип, у которого стёртый флеш читается нулями,
+//! два протокола поверх UART (Modbus и protobuf),
 //! CANopen на FDCAN и bxCAN, Modbus TCP (с master), protobuf UDP, protobuf и
 //! Modbus по USB (Modbus без master — по UART и по USB); чипы с клоком RNG через мультиплексор (G0, WL, WBA, L4) и по одному
 //! чипу на каждый вариант регистров `banks.rs` (`g0`, `g4`, `l4`, `l5`), а
-//! также несколько транспортов разом (`links`: два UART и TCP, два USB с графом
-//! и без, TCP и UDP, UART и CAN, UART и UDP) и транспорты без протокола
-//! (UDP, USB с графом). Точный список — в `default_cases()`. Свой набор чипов —
+//! также несколько транспортов разом (`links`: два UART и TCP, два USB,
+//! TCP и UDP, UART и CAN, UART и UDP) и транспорты без протокола (UDP, USB).
+//! Точный список — в `default_cases()`. Свой набор чипов —
 //! позиционными аргументами; `--define k=v` (многократно) добавляет определение
 //! к каждой конфигурации, например `--ci gitlab --define config=yes stm32f407ve`.
 
@@ -321,8 +321,8 @@ impl ChipChecks {
 /// Третье — дополнительные `--define`.
 ///
 /// `.smoke()` — набор `--smoke`: по конфигурации на ось генерации (OTA с
-/// подписью и графом, без графа на M0+, 2 KiB RAM, внешняя OTA, CANopen с
-/// настройками, сеть на H7, USB, несколько транспортов — UART и UDP).
+/// подписью, M0+, 2 KiB RAM, внешняя OTA, CANopen с настройками, сеть на H7,
+/// USB, несколько транспортов — UART и UDP).
 /// `.render_only()` — без сборки и в полном прогоне (`Case::render_only`).
 #[expect(
     clippy::too_many_lines,
@@ -339,14 +339,6 @@ fn default_cases() -> Vec<Case> {
         // Тот же чип, но от OTA отказались при генерации: ветка «один образ на
         // весь flash» на чипе, куда схема прекрасно помещается.
         Case::new("stm32f407ve").variant("no-ota", &["ota=no"]),
-        // Голый проект — без OTA, графа и транспортов: `wiring.rs` в нём
-        // заглушка без групп, и только тогда `check_snippets_compile` собирает
-        // половину `assign_resources!` из `pins --snippet`. Заготовки у каждого
-        // чипа свои, поэтому голый вариант — у каждого из основных чипов набора,
-        // а не только у самых маленьких (l011f4, c011f4), куда другое не влезает.
-        Case::new("stm32f407ve").variant("bare", &["ota=no", "graph=no"]),
-        Case::new("stm32g474re").variant("bare", &["ota=no", "graph=no"]),
-        Case::new("stm32h743zg").variant("bare", &["ota=no", "graph=no"]),
         // Несколько карт памяти: в crates-cross/Cargo.toml должна появиться фича
         // "single-bank", без неё build.rs embassy-stm32 паникует.
         Case::new("stm32f429zg"),
@@ -382,10 +374,6 @@ fn default_cases() -> Vec<Case> {
         // этой таблицы обе половины давали одинаковый вывод, и выбор ядра
         // здесь ничего не решал.
         Case::new("stm32h745zi-cm4"),
-        // Другой конец линейки: 2 KiB RAM и Cortex-M0+ (thumbv6m, без CAS в железе).
-        // Резерв под PANIC здесь считается долей RAM, а не фиксированными 512 байтами
-        // (`PANIC_MAX` в chip-data-gen) — на таком чипе это четверть памяти.
-        Case::new("stm32l011f4").smoke(),
         // Раздел настроек вместе с OTA на равных секторах (2 KiB): в хвосте
         // flash, страница раздела — страница чипа, схема OTA после него всё ещё
         // помещается — в проект попадают разом bootloader, разделы OTA и хранилище
@@ -411,10 +399,9 @@ fn default_cases() -> Vec<Case> {
         Case::new("stm32h723ve")
             .variant("ota-external", &["ext_flash=yes", "config=yes"])
             .smoke(),
-        // Внешняя OTA без настроек и без графа: на F4 зона bootloader'а —
-        // 128 KiB сектор, `boot` без сторожа, а `embedded-storage` ему нужен
-        // только ради геометрии драйвера.
-        Case::new("stm32f407ve").variant("ota-external-no-graph", &["ext_flash=yes", "graph=no"]),
+        // Внешняя OTA без настроек: на F4 зона bootloader'а — 128 KiB сектор,
+        // а `embedded-storage` ему нужен только ради геометрии драйвера.
+        Case::new("stm32f407ve").variant("ota-external", &["ext_flash=yes"]),
         // Флеш, стирающийся в ноль, с внешней OTA: `flash-erase-zero` у
         // `embassy-boot` выключен — `STATE` на внешней NOR, а она стирается в
         // единицы.
@@ -424,16 +411,11 @@ fn default_cases() -> Vec<Case> {
         // шины при этом объявляет четыре линии, и драйвер собирается с
         // quad-командами.
         Case::new("stm32l476rg").variant("ota-external", &["ext_flash=yes"]),
-        // OTA без графа: узел OTA (`app/src/tasks/ota.rs`) спавнит
-        // `tasks::spawn_all` (свойства образа — константой `IMAGE` бинарника,
-        // `graph.rs` нет), а bootloader — без сторожа.
         // Чип — Cortex-M0+: проверка подписи (она есть всегда, когда есть OTA)
         // живёт в bootloader'е, и код `salty` под Thumb-1 заметно толще, чем
         // под M4; влезает ли release-bootloader в свою зону на M0+, проверяет эта
         // конфигурация.
-        Case::new("stm32g071rb")
-            .variant("no-graph", &["graph=no"])
-            .smoke(),
+        Case::new("stm32g071rb").smoke(),
         // Единственная ветка, где стёртый флеш читается нулями: у L0/L1 хук
         // включает `flash-erase-zero` у embassy-boot, иначе bootloader читает
         // признак «стёрто» наоборот. Взят чип с запасом flash — на 64 KiB
@@ -502,12 +484,12 @@ fn default_cases() -> Vec<Case> {
             .smoke(),
         Case::new("stm32f407ve").variant("protobuf-udp", &["protocol=protobuf", "interface=udp"]),
         // Транспорт без протокола (свой протокол пишет проект): заглушка интерфейса
-        // и его фоновый узел есть, узла протокола — нет. Граф и его отсутствие, по
-        // одному интерфейсу на вид: поток (UART), шина (CAN), сеть, USB.
+        // и его фоновый узел есть, узла протокола — нет. По одному интерфейсу на
+        // вид: поток (UART), шина (CAN), сеть, USB.
         Case::new("stm32g474re").variant("uart-only", &["interface=uart"]),
-        Case::new("stm32g474re").variant("can-only-no-graph", &["interface=can", "graph=no"]),
+        Case::new("stm32g474re").variant("can-only", &["interface=can"]),
         Case::new("stm32h743zg").variant("tcp-only", &["interface=tcp"]),
-        Case::new("stm32g474re").variant("usb-only-no-graph", &["interface=usb", "graph=no"]),
+        Case::new("stm32g474re").variant("usb-only", &["interface=usb"]),
         // Остальные транспорты по сети: Modbus UDP (MBAP в датаграмме, без потока
         // и CRC) и protobuf по TCP (COBS поверх сокета) — у каждого свой набор
         // файлов в `adapters-logic`, остальные при генерации вырезаются.
@@ -521,48 +503,20 @@ fn default_cases() -> Vec<Case> {
         // Modbus RTU по USB CDC — на F4, у которого USB — блок OTG: второй
         // драйвер в рецепте и `Rtu` поверх потока CDC вместо UART.
         Case::new("stm32f407ve").variant("modbus-usb", &["protocol=modbus", "interface=usb"]),
-        // Протоколы без графа: узел спавнит `tasks::spawn_all` (`app/src/tasks/`),
-        // а `USB` — рядом с ним. По одной конфигурации на вид интерфейса: UART,
-        // USB CDC и CAN (с настройками — слот хранилища узла CANopen). Сети без
-        // графа нет — хук её не даёт.
-        Case::new("stm32g474re").variant(
-            "modbus-uart-no-graph",
-            &["protocol=modbus", "interface=uart", "graph=no"],
-        ),
-        Case::new("stm32g474re").variant(
-            "protobuf-usb-no-graph",
-            &["protocol=protobuf", "interface=usb", "graph=no"],
-        ),
-        Case::new("stm32g474re").variant(
-            "canopen-no-graph",
-            &[
-                "protocol=canopen",
-                "interface=can",
-                "config=yes",
-                "graph=no",
-            ],
-        ),
         // Несколько транспортов (`links`): у каждого своя группа ресурсов,
         // подмодуль драйвера в `cpu` и канала в `app`, поле `Board` и узел
-        // графа (без графа — модуль задачи). Два UART
-        // одного вида рядом с сетью (H7: три узла Modbus и один `NET`), два USB
-        // (два устройства с разными серийными номерами; без графа — и по
-        // сигналу готовности OTA на каждое), TCP и UDP на одном стеке
-        // (`bsp::ethernet::SOCKETS` = 1 + 2), поток с протоколом рядом с шиной без протокола,
-        // UART с UDP под одним протоколом. Транспорты без протокола: UDP (сокет и
-        // `PacketMetadata` ждут ваш узел) и USB с графом (поток CDC в
-        // `Board` никто не забирает).
+        // графа. Два UART одного вида рядом с сетью (H7: три узла Modbus и
+        // один `NET`), два USB (два устройства с разными серийными номерами),
+        // TCP и UDP на одном стеке (`bsp::ethernet::SOCKETS` = 1 + 2), поток с
+        // протоколом рядом с шиной без протокола, UART с UDP под одним
+        // протоколом. Транспорты без протокола: UDP (сокет и `PacketMetadata`
+        // ждут ваш узел) и USB (поток CDC в `Board` никто не забирает).
         Case::new("stm32h743zg").variant(
             "modbus-uart-uart-tcp",
             &["links=uart:modbus,uart:modbus,tcp:modbus"],
         ),
         Case::new("stm32f407ve").variant("protobuf-usb-usb", &["links=usb:protobuf,usb:protobuf"]),
-        Case::new("stm32f407ve").variant(
-            "protobuf-usb-usb-no-graph",
-            &["links=usb:protobuf,usb:protobuf", "graph=no"],
-        ),
         Case::new("stm32h743zg").variant("udp-only", &["links=udp"]),
-        Case::new("stm32g474re").variant("usb-only", &["interface=usb"]),
         Case::new("stm32f407ve").variant("modbus-tcp-udp", &["links=tcp:modbus,udp:modbus"]),
         Case::new("stm32f407ve").variant("modbus-uart-can", &["links=uart:modbus,can"]),
         Case::new("stm32f407ve")
@@ -597,10 +551,10 @@ fn default_cases() -> Vec<Case> {
             "ssh-ota",
             &["links=tcp", "net_services=ssh", "ext_flash=yes"],
         ),
-        // Консоль `cli` поверх UART/USB: одна на проект, рядом с Modbus и без
-        // графа — задачами. SSH с ней не сочетается (`net_services=ssh` — ошибка).
+        // Консоль `cli` поверх UART/USB: одна на проект, рядом с Modbus.
+        // SSH с ней не сочетается (`net_services=ssh` — ошибка).
         Case::new("stm32f407ve")
-            .variant("uart-cli-no-graph", &["links=uart:cli", "graph=no"])
+            .variant("uart-cli", &["links=uart:cli"])
             .smoke(),
         Case::new("stm32g474re").variant("usb-cli", &["links=usb:cli"]),
         Case::new("stm32h743zi").variant("uart-modbus-cli", &["links=uart:modbus,uart:cli"]),

@@ -449,8 +449,9 @@ fn kib(bytes) {
 /// не задавался, чипов не отсекает.
 fn fits_answers(m, erase_zero, wants, need, limits) {
     let p = plan(m, erase_zero, wants, limits);
-    (!need.ota || p.ota) && (!need.ext_ota || p.ext_ota)
-        && (!need.config || p.config) && (!need.graph || p.graph)
+    // Граф обязателен: чип, в который он не влезает, в списке не появляется.
+    p.graph && (!need.ota || p.ota) && (!need.ext_ota || p.ext_ota)
+        && (!need.config || p.config)
 }
 
 /// Шина внешней флеши чипа — `[метка, блок]`: QSPI, где он выведен в корпусе
@@ -929,16 +930,13 @@ if variable::is_set("config") {
 }
 let wants_external = wants_config && wants_ext;
 
-// Граф задач. Без ответа он есть, если помещается: решает размер раздела, в
-// который линкуется приложение (см. GRAPH_MIN_PARTITION). Не поместившийся
-// `--define graph=yes` — ошибка (ниже); в ручной раскладке граф не отсекается.
-let wants_graph = true;
+// Граф задач есть всегда: он спавнит узлы, держит сторож и порядок старта.
+// Вопрос убран; `--define graph` — ошибка, чтобы старый скрипт не получил
+// молча другой проект.
 if variable::is_set("graph") {
-    wants_graph = yes_no_define("graph");
+    throw "graph: вопрос убран — граф задач есть всегда; уберите --define graph";
 }
-if !wants_graph {
-    print("Граф задач отключён по вашему выбору: узлы спавнит tasks::spawn_all, без сторожа");
-}
+let wants_graph = true;
 
 // Пороги для `plan()`: функция глобальных констант не видит.
 const LIMITS = #{ ota_min: OTA_MIN_ACTIVE, graph_min: GRAPH_MIN_PARTITION, eeprom_min: EEPROM_MIN };
@@ -958,7 +956,6 @@ const NEED = #{
     ota: variable::is_set("ota") && wants_ota,
     ext_ota: variable::is_set("ota") && wants_ext_ota,
     config: variable::is_set("config") && wants_config,
-    graph: variable::is_set("graph") && wants_graph,
 };
 
 // Блоки чипа (метки chip-data/interfaces.rhai), на которых работает
@@ -1025,19 +1022,18 @@ const PROTOCOL_TEXT = #{
 // перемерить — maintenance/MAINTAINING.md, «Оценка RAM». Оценку проверяет `template-check`:
 // у каждого случая она не ниже факта.
 const RAM_COST = #{
-    // Без OTA, настроек, графа и транспортов: stm32f407ve ota=no graph=no — 1344
-    // (stm32l011f4 — 1316), плюс задача `start` в `main.rs` (`app::start::POOL` —
-    // 56 байт на thumbv6m и thumbv7em): плату собирает она, а не `main`.
+    // Без OTA, настроек и транспортов: stm32f407ve ota=no — 1344 без графа,
+    // граф считается отдельно; плюс задача `start` в `main.rs`
+    // (`app::start::POOL` — 56 байт на thumbv6m и thumbv7em): плату собирает она,
+    // а не `main`.
     core: 1400,
     // stm32f407ve: 3880 с OTA против 1952 без неё; внешняя — stm32h723ve 3996
     // (ext_flash=yes config=yes) против 2012 (то же с ota=no), с драйвером
     // W25Q над заглушкой шины; плюс 152 — задача `start` держит future
     // `cpu::external::init` внешней флеши (future `start`): `app::start::POOL`
     // 208 байт вместо 56 в `core`. Ещё 24 у обоих — владелец в состоянии
-    // `Ready` узла OTA (повтор `Finish`): без графа узел OTA дороже, чем в
-    // замере с графом выше, — stm32g474re can-only-no-graph 3344 и stm32f407ve
-    // ota-external-no-graph 3544 при прежних оценках 3328 и 3536. И 32 у
-    // внутренней — выравнивание, а не данные: с запуском в каждом бинарнике
+    // `Ready` узла OTA (повтор `Finish`). И 32 у внутренней — выравнивание, а не
+    // данные: с запуском в каждом бинарнике
     // (`EXECUTOR` и `start::POOL` — в `main.rs`, а не в библиотеке) компоновщик
     // кладёт статики в другом порядке, и `.bss` добирает до `.uninit` на 32
     // байта больше при тех же символах — can-only-no-graph 3376 против 3344.
@@ -1045,9 +1041,9 @@ const RAM_COST = #{
     // По месту хранения (`config_store`): stm32f407ve 3912 против 3880,
     // stm32l073rz (EEPROM) 3868 против 3860, stm32h723ve 1988 против 1988.
     config: #{ flash: 32, eeprom: 8, external: 0 },
-    // stm32g474re 3884 против 3084 без графа (stm32f407ve без OTA — 608).
+    // stm32g474re 3884 с графом (stm32f407ve без OTA — 608 без графа).
     graph: 800,
-    // Транспорт `вид:протокол` с его узлом, с графом (без графа — дешевле):
+    // Транспорт `вид:протокол` с его узлом, с графом:
     // разность с проектом без транспортов на том же чипе. Для tcp/udp — за
     // вычетом `net_stack`.
     links: #{
@@ -1156,9 +1152,7 @@ const RAM_LINKS = if WANTED_LINKS.len() > 0 {
     }
 };
 let allowed = CHIPS;
-if !variable::is_set("chip_feature")
-    && (NEED.ext_flash || NEED.ota || NEED.config || NEED.graph || WANTED_INTERFACE != "none" || WANTED_LINKS.len() > 0)
-{
+if !variable::is_set("chip_feature") {
     let layouts = #{};
     for chip in CHIPS {
         let family = chip.sub_string(0, 2);
@@ -1189,7 +1183,7 @@ if !variable::is_set("chip_feature")
         // отсекает, а невлезающее с итоговыми ответами отвергнет проверка после
         // них. С ручной раскладкой (`swap_buffer`) оценки нет.
         if RAM_LINKS.len() > 0 && !variable::is_set("swap_buffer") {
-            let asked = #{ ota: NEED.ota, ext_ota: NEED.ext_ota, config: NEED.config, external: NEED.config && wants_external, graph: NEED.graph };
+            let asked = #{ ota: NEED.ota, ext_ota: NEED.ext_ota, config: NEED.config, external: NEED.config && wants_external, graph: true };
             let p = plan(m, m["erase_zero"] == "true", asked, LIMITS);
             let stack = STACK_RESERVE + if p.ota { STACK_EXTRA.ota } else { 0 };
             if ram_estimate(RAM_COST, ram_base(RAM_COST, p), RAM_LINKS, []) + stack > size_in_bytes(m["ram_length"]) {
@@ -1208,12 +1202,11 @@ if !variable::is_set("chip_feature")
             + ", ext_flash=" + (if wants_ext { "yes" } else { "no" })
             + ", ota=" + (if wants_ota { "yes" } else { "no" })
             + ", config=" + (if wants_config { "yes" } else { "no" })
-            + ", graph=" + (if wants_graph { "yes" } else { "no" })
-            + ") — смягчите ответы: чип поменьше берёт ota=no и graph=no";
+            + ") — смягчите ответы: чип поменьше берёт ota=no";
     }
     if allowed.len() < CHIPS.len() {
         print("Под ваши ответы подходит " + allowed.len() + " из " + CHIPS.len() + " чипов; остальные не показываются."
-            + " Нужен чип поменьше — ответьте ota=no / graph=no (или interface=none).");
+            + " Граф задач обязателен; нужен чип побольше — отключите OTA или настройки.");
     }
 }
 
@@ -1566,31 +1559,15 @@ if !variable::is_set("config") {
     throw "config: у " + chip_name + " флеш стирается в ноль, а sequential-storage считает стёртым 0xFF — хранилище молча не заработало бы; выберите ext_flash=yes или config=no";
 }
 
-// --- Граф. Помещается ли он, зависит от выбранных OTA и настроек.
+// --- Граф. Он обязателен; помещается ли, зависит от выбранных OTA и настроек.
 let wants_now = #{ ota: wants_ota, ext_ota: wants_ext_ota, config: wants_config, external: wants_external, graph: true };
 let plan_now = plan(layout, erase_zero, wants_now, LIMITS);
-// Выбор, который на чип не помещается: размер раздела приложения тогда знает
-// только человек, поэтому граф не отсекается (как в ручной раскладке ниже).
+// Ручная раскладка (или выбор, который на чип не помещается) — размер раздела
+// приложения знает только человек; граф всё равно будет, его проверяет линкер.
 let manual_now = variable::is_set("swap_buffer") || (wants_ota && !plan_now.ota) || (wants_config && !plan_now.config);
-if variable::is_set("graph") {
-    if wants_graph && !manual_now && !plan_now.graph {
-        throw "graph: у " + chip_name + " под приложение отведено " + layout[plan_now.app_length_key] + ", а граф задач (supervisor) туда не помещается; выберите graph=no";
-    }
-} else if manual_now || plan_now.graph {
-    let answer = ask(
-        "graph: граф задач supervisor (порядок старта, watchdog)",
-        ["yes", "no"],
-        ["yes - task graph and watchdog", "no - no graph: tasks::spawn_all, no watchdog"],
-        "yes"
-    );
-    wants_graph = answer == "yes";
-    if !wants_graph {
-        print("Граф задач отключён по вашему выбору: узлы спавнит tasks::spawn_all, без сторожа");
-    }
-} else {
-    wants_graph = false;
-    print("Граф задач не предлагается: у " + chip_name + " под приложение отведено " + layout[plan_now.app_length_key]
-        + ", а supervisor туда не помещается");
+if !manual_now && !plan_now.graph {
+    throw "graph: у " + chip_name + " под приложение отведено " + layout[plan_now.app_length_key]
+        + ", а граф задач (supervisor) туда не помещается — обязателен; выберите чип крупнее или отключите OTA/настройки";
 }
 
 // --- Источник git-зависимостей. У github/gitlab он следует за CI; без CI
@@ -1709,8 +1686,8 @@ if WANTED_LINKS.len() > 0 {
         // имени блока в пункте нет: транспорт получает первый блок вида, а
         // сменить блок — дело `wiring.rs`.
         // Сеть — только с графом (см. проверку ниже): без него пункта нет.
-        let items = TRANSPORT_ITEMS.filter(|item| (wants_graph || item.value != "ethernet")
-            && free_blocks(item.kind, INTERFACE_BLOCKS[item.kind], [], have, instances).len() > 0);
+        let items = TRANSPORT_ITEMS.filter(|item|
+            free_blocks(item.kind, INTERFACE_BLOCKS[item.kind], [], have, instances).len() > 0);
         // Пункт, с которым отмеченные (и он сам) не помещаются в RAM, помечен,
         // но выбрать его можно — тогда в конце печатается предупреждение.
         // Протокол ещё не спрошен, поэтому пункт стоит как его худший протокол.
@@ -1806,18 +1783,11 @@ if has_cli && !cli_room {
 // OTA к этому месту уже решён окончательно: не поместившийся уходит в ручную
 // раскладку, а не снимается.
 if wants_ota && links.len() == 0 {
-    let usable = LINK_KINDS.filter(|name| (wants_graph || (name != "tcp" && name != "udp"))
-        && free_blocks(name, INTERFACE_BLOCKS[name], [], have, instances).len() > 0);
+    let usable = LINK_KINDS.filter(|name|
+        free_blocks(name, INTERFACE_BLOCKS[name], [], have, instances).len() > 0);
     throw "ota: образ приходит по транспорту проекта, а транспорта нет — задайте --define interface=…"
         + (if usable.len() > 0 { " (" + listed(usable) + ")" } else { " (у " + chip_name + " выведенных нет)" })
         + " или links=…, либо ota=no";
-}
-// Сетевой транспорт — только с графом. Без графа узлы спавнил бы `tasks/`, а
-// сеть — это стек, его узел и узлы служб (REST, SSH, MQTT): второй, ручной путь
-// к тому же, что граф даёт декларацией, — с собственными сигналами готовности
-// и порядком старта, которые держались только тестами шаблона.
-if !wants_graph && links.some(|link| link.kind == "tcp" || link.kind == "udp") {
-    throw "links: сетевой транспорт (tcp/udp) — только с графом задач (graph=yes): без графа сети в шаблоне нет";
 }
 if protocol != "modbus" && variable::is_set("modbus_master") && yes_no_define("modbus_master") {
     throw "modbus_master: master есть только у протокола modbus, а выбран " + protocol;
@@ -1891,8 +1861,7 @@ if ram_limit != () {
     print("ram_estimate: " + need + " байт статической RAM (+ " + stack + " под стек) из " + ram_limit + " байт RAM");
     if links.len() > 0 && need + stack > ram_limit {
         let why = "не помещается в RAM " + chip_name + " (оценка " + kib(need + stack) + " из " + kib(ram_limit) + ")";
-        // Стоимости транспортов замерены с графом: без него оценка завышена до
-        // ~750 байт (stm32f407ve protobuf-usb-usb-no-graph), отказ — с этим запасом.
+        // Стоимости транспортов замерены с графом; оценка консервативна.
         if variable::is_set("links") { throw "links: " + variable::get("links") + " " + why; }
         if variable::is_set("interface") { throw "interface: " + variable::get("interface") + " с протоколом " + protocol + " " + why; }
         print("Внимание: выбранные транспорты " + why + " — прошивка может не собраться или упасть на переполнении стека");
@@ -2072,10 +2041,9 @@ if variable::is_set("swap_buffer") {
         print("ext_flash=yes: страница обмена EXT_PAGE_SIZE в [env] crates-cross/.cargo/config.toml — 4 KiB;");
         print("  впишите max(сектор чипа, стирание драйвера) и сделайте ACTIVE кратным ей");
     }
-    // Раздел приложения здесь задаёт человек, значит и помещается ли в него
-    // граф — знает только он. Ответ проходит как есть; не влезет — скажет
-    // линкер.
-    variable::set("graph", if wants_graph { "true" } else { "false" });
+    // Раздел приложения здесь задаёт человек — помещается ли в него граф,
+    // знает только он; не влезет — скажет линкер.
+    variable::set("graph", "true");
 } else {
     let m = MEMORY_LAYOUT[suffix];
 
@@ -2111,11 +2079,10 @@ if variable::is_set("swap_buffer") {
     let ota = pl.ota;
     let ext_ota = pl.ext_ota;
     let settings_key = pl.settings_key;
-    let graph = pl.graph;
 
-    // Сюда доходит только то, что поместилось: выбранные OTA, настройки и
-    // граф здесь все получились (невместившиеся OTA и настройки ушли в ручную
-    // раскладку выше вместе с причиной, граф снят ещё в меню).
+    // Сюда доходит только то, что поместилось: выбранные OTA и настройки
+    // здесь получились (невместившиеся ушли в ручную раскладку выше вместе с
+    // причиной); граф обязателен и в ручной раскладке проверяется линкером.
     // Подсказка про внешнюю флеш: `ACTIVE` с ней заметно (в полтора раза и
     // больше) крупнее.
     if wants_ota && !wants_ext_ota && ext_fits
@@ -2187,7 +2154,7 @@ if variable::is_set("swap_buffer") {
     // образе: `DFU` при OTA во внутреннем flash или `CONFIG` при настройках
     // во флеше. Внешняя флешь и EEPROM остаются без такого раздела.
     variable::set("flash_test", if (ota && !ext_ota) || (config && store == "flash") { "true" } else { "false" });
-    variable::set("graph", if graph { "true" } else { "false" });
+    variable::set("graph", "true");
 
     // База flash одна на оба режима: `__bootloader_*` отсчитываются от неё, а не
     // от ORIGIN(FLASH) конкретного крейта — так их читает embassy-boot. Это
@@ -2568,28 +2535,8 @@ if variable::is_set("swap_buffer") {
 
 // ==== 9. Производные флаги Liquid и удаление файлов =========================
 
-// Модуля графа в проекте без графа нет вовсе: всё его содержимое закрыто
-// `{% if graph == "true" %}`, и остался бы файл с одной строкой
-// `#![doc = include_str!(..)]` — модуль без кода, только ради документации.
-// Граф возвращают перегенерацией проекта (см. сообщение выше, где он
-// отключается по размеру раздела). Условие в `crates-cross/app/src/lib.rs` (`mod graph;`)
-// закрыто тем же `{% if %}`, поэтому удаление файла ничего не ломает.
-if variable::get("graph") != "true" {
-    file::delete("crates-cross/app/src/graph.rs");
-    // Сторож запускает блок `watchdog:` графа; без графа его некому взводить, а
-    // `Board` поля сторожа не имеет.
-    file::delete("crates-cross/cpu/src/wdg.rs");
-    // Узел `HEARTBEAT` спавнит только граф, и сторожа без графа нет.
-    file::delete("crates-host/domain/src/heartbeat.rs");
-} else {
-    // С графом узлы спавнит он (`fragments:`), модули задач без графа не нужны.
-    file::delete("crates-cross/app/src/tasks.rs");
-    file::delete("crates-cross/app/src/tasks");
-}
-
 // Протокол и транспорт выбраны и проверены выше (вопросы после выбора чипа), а
-// здесь остаётся подставить блок основного транспорта для групп `wiring.rs`. Граф
-// протоколу не нужен: без него узел спавнит `tasks::spawn_all` в `app` (как узел OTA).
+// здесь остаётся подставить блок основного транспорта для групп `wiring.rs`.
 if iface != "none" {
     variable::set("iface_periph", primary.block);
     if iface == "can" {
@@ -2747,7 +2694,7 @@ variable::set("link_kinds", link_kinds_text);
 // Группы `wiring.rs` нужны, пока есть что в них класть: сторож графа, блоки
 // транспортов или шина внешней флеши. Иначе в файле остаётся пустая группа.
 // Флеш группы не требует: контроллер забирает сам `cpu::init`.
-variable::set("has_resources", if links.len() > 0 || variable::get("graph") == "true" || variable::get("external_flash") == "true" { "true" } else { "false" });
+variable::set("has_resources", "true");
 // Master Modbus: ответ на вопрос выше (только при protocol=modbus).
 let master = on.modbus && wants_master;
 variable::set("modbus_master", if master { "true" } else { "false" });
@@ -2854,31 +2801,6 @@ if variable::get("settings_port") != "true" {
 if variable::get("flash_page") != "true" {
     file::delete("crates-host/flash-page");
 }
-// Модули задач без графа (`app/src/tasks/`) — по узлу, только выбранные.
-if variable::get("graph") != "true" {
-    if variable::get("ota") != "true" {
-        file::delete("crates-cross/app/src/tasks/ota.rs");
-    }
-    if !has.usb {
-        file::delete("crates-cross/app/src/tasks/usb.rs");
-    }
-    if !on.modbus {
-        file::delete("crates-cross/app/src/tasks/modbus.rs");
-    }
-    if !on.protobuf {
-        file::delete("crates-cross/app/src/tasks/protobuf.rs");
-    }
-    if !on.canopen {
-        file::delete("crates-cross/app/src/tasks/canopen.rs");
-    }
-    if !has_cli {
-        file::delete("crates-cross/app/src/tasks/cli.rs");
-    }
-    // Ни одного модуля — каталог не нужен: `tasks.rs` спавнит только `CPU_LOAD`.
-    if variable::get("ota") != "true" && !has.usb && !on.modbus && !on.protobuf && !on.canopen && !has_cli {
-        file::delete("crates-cross/app/src/tasks");
-    }
-}
 // Заглушки периферии живут в модулях своих транспортов (`cpu::com`,
 // `cpu::can`, `cpu::usb`, `cpu::eth`, `cpu::external`), интерфейсы над ними — в bsp —
 // отдельного модуля нет.
@@ -2976,7 +2898,7 @@ variable::set("mqtt_ota_client", (protocol_clients + http_connections
     + (if services.contains("ssh") { 1 } else { 0 })).to_string());
 // Сколько из них ждут исхода в вызове на входе `CMD` (`sync_request::RpcService`):
 // все, кроме CANopen — тот шлёт на `ASK`. Места ожидания входа считает из этого
-// числа `domain::ota::cmd_parked` (`app/src/graph.rs`, `app/src/tasks/ota.rs`).
+// числа `domain::ota::cmd_parked` (`app/src/graph.rs`).
 variable::set("ota_cmd_clients", (protocol_clients
     - links.filter(|link| link.protocol == "canopen").len()
     + http_connections

@@ -33,7 +33,7 @@ OTA или раздел настроек, которые на чип не пом
 
 ## Быстрый старт
 
-Часть зависимостей — `supervisor`{% if graph == "true" %}, `watchdog`{% endif %}{% if ota == "true" and graph != "true" %}, `sync-request`{% endif %} — git-крейты
+Часть зависимостей — `supervisor`, `watchdog` — git-крейты
 [rust-lib]({{rust_lib}}) (адрес выбирается по `ci`/`library_source`; форк —
 `--define rust_lib=…`): без доступа к этому репозиторию проект не соберётся ни
 локально, ни в CI, если источник приватный; публичному зеркалу доступ не нужен.{% if ci == "github" %}
@@ -69,17 +69,11 @@ cargo run -p app                    # прошить приложение и с�
 
 Свежесгенерированный проект собирается и запускается как есть: `main` в `crates-cross/app/src/main.rs` поднимает
 `Board`, печатает версию и коммит, из которого собран образ, и
-{%- if graph == "true" %} спавнит граф задач — узел `HEARTBEAT`,
-который сообщает о старте и ждёт, и узел `CPU_LOAD`, который меряет загрузку
-процессора. Это каркас: оба уже стоят в графе под сторожем, и дописывать
-свою работу вы будете внутрь `HEARTBEAT`, а не с нуля. Загрузку же читать уже вам:
-`CPU_LOAD` только публикует процент (`crates-host/domain/src/cpu_load.rs`).
-{%- else %} спавнит задачи: замер загрузки процессора `CPU_LOAD`, который
-пишет процент в лог (`crates-host/domain/src/cpu_load.rs`), и узлы проекта —
-`tasks::spawn_all` (`crates-cross/app/src/tasks.rs`, подмодуль на задачу над
-`domain::*::task`). Сторожа и перезапусков нет: узлы не падают, а зависший
-остаётся зависшим.
-{%- endif %}
+спавнит граф задач — узел `HEARTBEAT`, который сообщает о старте и ждёт, и
+узел `CPU_LOAD`, который меряет загрузку процессора. Это каркас: оба уже
+стоят в графе под сторожем, и дописывать свою работу вы будете внутрь
+`HEARTBEAT`, а не с нуля. Загрузку же читать уже вам: `CPU_LOAD` только
+публикует процент (`crates-host/domain/src/cpu_load.rs`).
 
 Цикл исполнителя в `main` приложения поднят руками, а не макросом
 `#[embassy_executor::main]`, — ради того самого измерения
@@ -90,12 +84,10 @@ cargo run -p app                    # прошить приложение и с�
 | Что | Где | Зачем |
 |---|---|---|
 | Распиновка платы | `crates-cross/cpu/src/wiring.rs` | `assign_resources!` разложит `Peripherals` по именованным группам — из них `cpu` соберёт драйверы; наружу уходит не периферия, а объект платы под трейтом (`docs/hardware.md`) |
-{%- capture app_mods %}{% if net_services != "" %}, `net`{% endif %}{% if graph == "true" %}, `graph.rs`{% else %}, `tasks`{% endif %}{% endcapture %}
+{%- capture app_mods %}{% if net_services != "" %}, `net`{% endif %}, `graph.rs`{% endcapture %}
 | Сборка адаптеров | `crates-cross/app/src/` ({{ app_mods | remove_first: ", " }}) | типы и буферы каналов протоколов и служб{% if ota == "true" or config == "true" %}; {% if ota == "true" %}адаптер обновления{% if config == "true" %} и {% endif %}{% endif %}{% if config == "true" %}хранилище настроек{% endif %} над кусками флеша платы — их тип назван прямо во входе узла{% endif %} |
-{%- if graph == "true" %}
 | Граф задач | `crates-cross/app/src/graph.rs` | `supervisor_graph!`: порядок старта, watchdog, обмен между задачами |
-{%- endif %}
-| Логика и узлы | `crates-host/domain/` | всё, что не про регистры: протоколы, конфигурация, а также объявления узлов (`supervisor_fragment!`) и их работа ({% if graph == "true" %}`domain::heartbeat::task`, `domain::cpu_load::task` — циклы и typestate-состояния на контексте узла{% else %}циклы и typestate-состояния на контексте узла{% endif %}) — тестируется на хосте; логика вне задач — функции над портами |
+| Логика и узлы | `crates-host/domain/` | всё, что не про регистры: протоколы, конфигурация, а также объявления узлов (`supervisor_fragment!`) и их работа (`domain::heartbeat::task`, `domain::cpu_load::task` — циклы и typestate-состояния на контексте узла) — тестируется на хосте; логика вне задач — функции над портами |
 {%- if adapters_hw == "true" %}
 {%- capture hw_list %}{% if has_usb == "true" %}, устройство USB с потоком CDC ACM над `embassy-usb` (`adapters_hw::usb`){% endif %}{% if has_net == "true" %}, стек `embassy-net` с фоновой работой (`adapters_hw::net`){% endif %}{% if config_store == "eeprom" %}, EEPROM как `NorFlash` (`adapters_hw::eeprom`){% endif %}{% endcapture %}
 | Обёртки над железом без чипа | `crates-host/adapters-hw/` | то, из чего `bsp` собирает рычаги, когда чип не нужен{% if hw_list != "" %}: {{ hw_list | remove_first: ", " }}{% endif %}; заглушки платы (`stub`) и фейки host-тестов (`fake`) — модулями рядом с тем, что они подменяют |
@@ -111,25 +103,23 @@ cargo run -p app                    # прошить приложение и с�
 | Описание устройства CANopen | `crates-host/canopen/` | `device.toml` — идентичность, PDO, объекты приложения; `build.rs` (`zencan-build`) генерирует из него словарь объектов и `static`-объекты узла (`NODE_MBOX`, `NODE_STATE`, `OD_TABLE`), которые compose-site передаёт узлу `domain::CANOPEN_FRAG`; пример — проект заменяет своим |
 {%- endif %}
 
-Первый свой узел — от модуля в `domain` до {% if graph == "true" %}записи в графе{% else %}модуля задачи в `app`{% endif %} и теста на хосте —
+Первый свой узел — от модуля в `domain` до записи в графе и теста на хосте —
 по шагам в `docs/development.md`.
 
-{% if graph == "true" %}Граф и модули{% else %}Модули{% endif %} `cpu` и `bsp` уже содержат рабочие примеры в doc-комментариях.
+Граф и модули `cpu` и `bsp` уже содержат рабочие примеры в doc-комментариях.
 
 `cpu::init()` — единственное место, где начинается владение железом: он поднимает
 HAL и отдаёт `Cpu`. `Board::new(cpu)` раскладывает его по полям, а наружу плата
 отдаёт не периферию, а рычаги платы — объекты под трейтами{% if has_usb == "true" or has_net == "true" %} (пары, которые порознь
 не собрать, — {% if has_usb == "true" %}USB-устройство с потоком CDC{% if has_net == "true" %} и {% endif %}{% endif %}{% if has_net == "true" %}сетевой стек с его фоновой работой{% endif %}, — собранными){% endif %}.
-Протоколы приложения над ними строит `app`{% if protocol_link == "true" or has_app_net == "true" %} ({% if protocol_link == "true" %}{% if graph == "true" %}`crates-cross/app/src/graph.rs`{% else %}`crates-cross/app/src/tasks/`{% endif %}{% if has_app_net == "true" %}, {% endif %}{% endif %}{% if has_app_net == "true" %}`crates-cross/app/src/net.rs`{% endif %}){% endif %}, и
+Протоколы приложения над ними строит `app`{% if protocol_link == "true" or has_app_net == "true" %} ({% if protocol_link == "true" %}`crates-cross/app/src/graph.rs`{% if has_app_net == "true" %}, {% endif %}{% endif %}{% if has_app_net == "true" %}`crates-cross/app/src/net.rs`{% endif %}){% endif %}, и
 ни приложение, ни домен про регистры не знают — `embassy-stm32` нет даже в
 манифесте `app`. Подробно — docs/architecture.md, «`Board` отдаёт рычаги платы,
 а не периферию и не протоколы».
-{%- if graph == "true" %}
 
 Сторож (`board.watchdog`) отдаётся собранным, но не запущенным; запускает его
 инициализатор блока `watchdog:` в самом графе (`= board.watchdog.arm()`), и
 забыть запуск компилятор не даст. Почему так — `docs/hardware.md`.
-{%- endif %}
 
 ## Структура проекта
 

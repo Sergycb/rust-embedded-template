@@ -121,14 +121,14 @@ ci = { type = "string", prompt = "CI provider", choices = [
 	{ value = "none", label = "none - no CI" },
 ], default = "github" }
 
-# Вопросы про внешнюю флеш, OTA, настройки, граф, транспорты, протокол и
+# Вопросы про внешнюю флеш, OTA, настройки, транспорты, протокол и
 # сетевые службы здесь НЕ объявлены: их задаёт хук `chip-select.rhai` после
 # выбора чипа, а объявленный здесь `cargo-generate` задал бы сам и ДО него.
 # Порядок, меню и умолчания — maintenance/MAINTAINING.md, «Вопросы в хуке».
 #
 # Справка по `--define` (режим для скриптов и CI, строгий: опечатка и
 # невозможное для чипа значение — ошибка с объяснением):
-#   ext_flash, ota, config, graph, modbus_master — `yes`/`no` (`true`/`false` —
+#   ext_flash, ota, config, modbus_master — `yes`/`no` (`true`/`false` —
 #     ошибка, `yes_no_define`; прежние `internal`/`external` у `ota`/`config` —
 #     ошибка с подсказкой про `ext_flash`);
 #   interface — `none`, `uart`, `can`, `tcp`, `udp`, `usb`; при OTA `none` — ошибка;
@@ -143,12 +143,13 @@ ci = { type = "string", prompt = "CI provider", choices = [
 #     `cli`) — всегда по паролю, прежние `ssh_auth`/`ssh_key` — ошибка;
 #   library_source — `github`/`gitlab`: источник rust-lib и hw-drivers. При
 #     `ci=github`/`gitlab` он следует за CI, при `ci=none` спрашивается после
-#     вопроса о графе (умолчание github); `--define` переопределяет и в CI;
+#     вопросов об OTA и настройках (умолчание github); `--define` переопределяет и в CI;
 #   rust_lib, hw_drivers (только с внешней флешью) — адреса: по умолчанию по
 #     `ci`/`library_source` (github.com/Sergycb или example.invalid/lib),
 #     `--define` задаёт свой (форк).
-# Умолчания без терминала: `ota` и `graph` — `yes`, если помещаются; с OTA
-# `interface` — первый транспорт чипа без протокола; остальное — `no`/`none`.
+# Умолчания без терминала: `ota` — `yes`, если помещается; граф задач есть
+# всегда; с OTA `interface` — первый транспорт чипа без протокола; остальное —
+# `no`/`none`.
 # Транспорт без протокола — рабочий проект (заглушка и фоновый узел, протокол
 # пишете вы); протокол без транспорта невозможен.
 #

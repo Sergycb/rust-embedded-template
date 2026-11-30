@@ -27,7 +27,6 @@
     reason = "граф генерируется целиком: часть функций без читателей, пока нет подписчиков"
 )]
 
-{%- if graph == "true" %}
 {%- comment %} Плата — `boot:`-объект графа целиком, а с OTA — его поле `board`: рядом едут свойства образа (`Boot`). {% endcomment %}
 {%- if ota == "true" %}{% assign board = "boot.board" %}{% else %}{% assign board = "board" %}{% endif %}
 {%- capture device %}domain::device::DeviceInfo {
@@ -550,5 +549,3 @@ fn report_liveness(node: &'static str, liveness: Liveness) {
         Liveness::Recovered => info!("app: узел {} отметился снова", node),
     }
 }
-
-{%- endif %}

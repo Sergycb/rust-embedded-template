@@ -61,12 +61,10 @@ rustflags = ["--cfg", "portable_atomic_unsafe_assume_single_core"]
 
 [env]
 DEFMT_LOG = "info"
-{%- if graph == "true" %}
 # Аппаратный таймаут сторожа, мкс. Здесь, а не константой в коде, потому что
 # у неё есть обоснование и пара — `cpu::wdg::HW_TIMEOUT_US` (там же почему
 # цифра такая){% if ota == "true" %}; bootloader берёт её оттуда же{% endif %} (docs/hardware.md).
 WATCHDOG_TIMEOUT_US = "13000000"
-{%- endif %}
 {%- if ota == "true" %}
 # Страницы раздела, посчитанные при генерации (`memory.x` считается теми же
 # цифрами): их ждёт компилятор — параметром `ErasePage` и `const`-assert'ами, —

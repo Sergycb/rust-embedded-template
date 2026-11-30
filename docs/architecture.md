@@ -47,8 +47,8 @@
 раскладывает готовые объекты по полям и ничего «на будущее» не настраивает.
 
 - Наружу из `cpu`/`bsp` выходят рычаги — объекты под трейтами
-  (`embedded-io-async`, `embedded-storage`{% if graph == "true" %},
-  `watchdog::HardwareWatchdog`{% endif %}, порты из `ports` там, где стандартного
+  (`embedded-io-async`, `embedded-storage`, `watchdog::HardwareWatchdog`, порты
+  из `ports` там, где стандартного
   трейта нет) — и объекты драйверов микросхем платы.
 - `Peripherals`, отдельные пины и группы `assign_resources!` наружу не выходят: их
   потребляют `cpu::init` и `Board::new`. Приложение работает через трейты и о
@@ -68,7 +68,7 @@
 ## Узлы — фрагменты в `domain`
 
 Подсистема объявляет узел `supervisor_fragment!` рядом со своим кодом: задача,
-{% if graph == "true" %}таймаут сторожа, {% endif %}слоты, при необходимости
+таймаут сторожа, слоты, при необходимости
 `boot:`-привязка. Всё, что фрагмент называет, пишется полным путём (`$crate::…`,
 `::supervisor::…`): токены `macro_rules!` резолвятся на compose-site, и голое имя
 упало бы с `E0425`.
@@ -87,12 +87,9 @@
 - Слово DSL без своей фичи `supervisor` не компилируется: новое слово во
   фрагменте — фича в `crates-host/domain/Cargo.toml`.
 
-Compose-site{% if graph == "true" %} — `crates-cross/app/src/graph.rs`: `boot:`-объект,
-блок `watchdog:` и список `fragments:`, который даёт узлам имена. Имя узлу даёт
-запись `fragments:`; тот же фрагмент под другим `as` — второй узел{% else %} —
-модули задач, подключаемые из `crates-cross/app/src/tasks.rs`: они подставляют
-типы и раздают поля платы{% endif %}.
-{%- if graph == "true" %}
+Compose-site — `crates-cross/app/src/graph.rs`: `boot:`-объект, блок `watchdog:` и
+список `fragments:`, который даёт узлам имена. Имя узлу даёт запись `fragments:`;
+тот же фрагмент под другим `as` — второй узел.
 
 ## Слоты графа
 
@@ -105,7 +102,6 @@ Compose-site{% if graph == "true" %} — `crates-cross/app/src/graph.rs`: `boot:
   исполнитель», что у мьютексов флеша.
 - Цифры узла — в его модуле в `domain`; их видят и фрагмент, и `const`-assert
   графа.
-{%- endif %}
 
 ## `chip-info`
 
@@ -135,6 +131,6 @@ Compose-site{% if graph == "true" %} — `crates-cross/app/src/graph.rs`: `boot:
 - Рычаги платы — `crates-cross/bsp/src/board.rs`; HAL и распиновка —
   `crates-cross/cpu/src/cpu.rs`, `crates-cross/cpu/src/wiring.rs`.
 - Узлы — `crates-host/domain/src/`, их compose-site —
-  {% if graph == "true" %}`crates-cross/app/src/graph.rs`{% else %}`crates-cross/app/src/tasks.rs`{% endif %}.
+  `crates-cross/app/src/graph.rs`.
 - Железо — [hardware.md](hardware.md); новый узел, тесты, службы и конвенции —
   [development.md](development.md).

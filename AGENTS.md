@@ -41,10 +41,8 @@ Liquid-ветки `if` ниже — ветки генерации. Общие и
 - Каждая задача узла — цикл на контексте фрагмента: периодический, по событию или гонка
   источников; проекция аргументов (`task: f(ctx.поле)`) не пишется —
   [docs/architecture.md](docs/architecture.md).
-{%- if graph == "true" %}
 - Объект, который больше слота, по значению в слот не кладётся: слот — `&'static mut T`
   из `static` — [docs/architecture.md](docs/architecture.md).
-{%- endif %}
 - Узлы не падают: `restart:` нет, задача возвращает `()`, отказ связи — запись в лог и
   продолжение цикла — [docs/architecture.md](docs/architecture.md).
 - Кто строит адаптер, тот держит его память; узел получает адаптер готовым во входе —
@@ -135,7 +133,7 @@ cargo xtask build         # cross: debug + release
   [docs/hardware.md](docs/hardware.md).
 {%- endif %}
 {%- if shared_flash == "true" or ota == "true" or config_store == "flash" or external_flash == "true" %}
-- `ThreadModeRawMutex` у мьютексов флеша{% if graph == "true" %} и `local`-слоты узлов графа{% endif %} —
+- `ThreadModeRawMutex` у мьютексов флеша и `local`-слоты узлов графа —
   одно допущение «один исполнитель», менять вместе — [docs/hardware.md](docs/hardware.md).
 {%- endif %}
 {%- if has_modbus == "true" %}
@@ -204,7 +202,6 @@ cargo xtask build         # cross: debug + release
   модуля-обёртки в `app` нет, обработчик протокола — не порт —
   [crates-cross/app/README.md](crates-cross/app/README.md).
 {%- endif %}
-{%- if graph == "true" %}
 - `#![allow(dead_code)]` в начале `crates-cross/app/src/graph.rs` — условие `-D warnings`;
   снимать нельзя, пока у графа нет читателей, своей логики в файле нет —
   [crates-cross/app/src/graph.rs](crates-cross/app/src/graph.rs).
@@ -213,10 +210,6 @@ cargo xtask build         # cross: debug + release
   [docs/hardware.md](docs/hardware.md).
 - Сторож взводится в прологе `spawn_all`, а не в `Board::new` —
   [docs/hardware.md](docs/hardware.md).
-{%- elsif ota == "true" %}
-- Сторожа нет ни в `boot`, ни в приложении: зависший до `mark_booted` образ сам не
-  откатится — [docs/hardware.md](docs/hardware.md).
-{%- endif %}
 {%- if net_services != "" or has_console == "true" %}
 - Секреты служб и консоли лежат в файлах проекта, которые коммитятся; путь, создание и
   правило коммита — [docs/development.md](docs/development.md).{% if ssh_host_key == "config" %}

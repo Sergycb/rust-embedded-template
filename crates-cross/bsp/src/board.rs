@@ -3,12 +3,12 @@
 //! **Точки входа.** [`Board::new`] — единственная сборка: чип потребляется,
 //! второй `Board` из него не собрать. Поля — рычаги под трейтами `ports::Cpu` и
 //! данные о чипе: `cpu_info`, `flash`{% if external_flash == "true" %}, `ext_flash_bus`{% endif %}, по полю на
-//! транспорт (`links`), `ethernet` (только с сетью), `system`{% if graph == "true" %}, `watchdog`{% endif %}. `Peripherals`, выводы и
-//! группы распиновки остаются в чипе.
+//! транспорт (`links`), `ethernet` (только с сетью), `system`, `watchdog`.
+//! `Peripherals`, выводы и группы распиновки остаются в чипе.
 //!
 //! **Инварианты.** `Board` generic по `ports::Cpu` и о чипе не знает: ни
 //! `embassy-stm32`, ни раскладки памяти. `new` ничего не запускает и не
-//! настраивает «на будущее»: HAL поднят в `cpu::init`{% if graph == "true" %}, сторож взводится в графе{% endif %}.
+//! настраивает «на будущее»: HAL поднят в `cpu::init`, сторож взводится в графе.
 //! `Debug` печатает только `cpu_info`: у драйверов чипа он есть не у всех.
 //!
 //! **Куда смотреть.** `crates-cross/cpu` — что лежит в полях; граница `bsp` →
@@ -64,17 +64,13 @@ pub struct Board<C: ports::Cpu> {
     /// UART `{{ f[2] }}` — поток байтов; драйвер — `cpu::com::{{ f[4] }}::Serial`, до
     /// подключения выводов заглушка (`crates-cross/cpu/src/com.rs`). {% if f[3] == "none" %}Протокола у транспорта
     /// нет: поле ждёт ваш узел.{% else %}Канал протокола {{ f[3] }} над ним строит
-    /// `app` — {% if graph == "true" %}в привязке узла в `crates-cross/app/src/graph.rs`{% else %}в задаче `crates-cross/app/src/tasks/{{ f[3] }}.rs`{% endif %}.{% endif %}
+    /// `app` — в привязке узла в `crates-cross/app/src/graph.rs`.{% endif %}
     pub {{ f[4] }}: C::{% for part in parts %}{{ part | capitalize }}{% endfor %},
 {%- elsif f[0] == "can" %}
     /// Шина CAN `{{ f[2] }}`{% if f[3] == "canopen" %} под узлом `CANOPEN_{{ f[4] | upcase }}`{% endif %} — драйвер `cpu::can::{{ f[4] }}::Can`, пока проект не
     /// подставит контроллер своей платы (`crates-cross/cpu/src/can.rs`).
 {%- if f[3] == "canopen" %}
-{%- if graph == "true" %}
     /// Уезжает в узел `CANOPEN_{{ f[4] | upcase }}`: в граф (`fragments:` в `crates-cross/app/src/graph.rs`).
-{%- else %}
-    /// Уезжает в узел `CANOPEN_{{ f[4] | upcase }}`: в модуль задачи (`crates-cross/app/src/tasks/canopen.rs`).
-{%- endif %}
 {%- else %}
     /// Протокола у транспорта нет: поле ждёт ваш узел.
 {%- endif %}
@@ -95,7 +91,6 @@ pub struct Board<C: ports::Cpu> {
 {%- endif %}
     /// Система чипа: перезагрузка (`ports::Reboot`) и причина прошлого сброса.
     pub system: C::System,
-{%- if graph == "true" %}
     /// Сторож платы — заряженный, но ещё не запущенный: его забирает
     /// инициализатор блока `watchdog:` в графе задач
     /// (`board.watchdog.arm()`).
@@ -107,7 +102,6 @@ pub struct Board<C: ports::Cpu> {
     /// `watchdog:` требует тип, реализующий `HardwareWatchdog`, а он есть
     /// только у запущенного (`cpu::wdg`).
     pub watchdog: C::Watchdog,
-{%- endif %}
 }
 
 // Вручную: у драйверов чипа `Debug` есть не у всех, а печатать целую плату
@@ -193,9 +187,7 @@ impl<C: ports::Cpu> Board<C> {
             ethernet: crate::ethernet::new(parts.ethernet, parts.seed),
 {%- endif %}
             system: parts.system,
-{%- if graph == "true" %}
             watchdog: parts.watchdog,
-{%- endif %}
         }
     }
 }

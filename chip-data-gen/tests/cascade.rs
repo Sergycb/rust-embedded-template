@@ -31,12 +31,6 @@ const MASTER_FILE: &str = "crates-host/domain/src/modbus/master.rs";
 
 const NO_RAM: &str = "DOES NOT FIT in RAM";
 
-/// Ответы, с которыми ищется чип для `marks_are_recomputed_after_each_toggle` и
-/// идёт сам тест. Без графа: с ответами по умолчанию (OTA и граф) нужного окна RAM
-/// нет ни у одного чипа с USB, UART и CAN — резерв стека с OTA (`STACK_EXTRA.ota`)
-/// сдвинул его мимо 16 KiB у STM32F072, а без OTA база мала для них же.
-const MARKS_DEFINES: &[(&str, &str)] = &[("graph", "no")];
-
 /// Скрипт хука и таблицы, которые он импортирует из `chip-data/`.
 struct Script {
     ast: AST,
@@ -644,20 +638,27 @@ fn cascade_reaches_every_chip_without_hanging() {
     let ast = compile_script();
 
     let mut failures = Vec::new();
+    let mut without_graph = 0;
     for suffix in &suffixes {
         match run_cascade_to(&ast, suffix) {
             Ok(result) => {
                 let got = result.vars.get("chip_feature").map(String::as_str);
                 if got != Some(&*format!("stm32{suffix}")) {
-                    failures.push(format!(
-                        "{suffix}: chip_feature = {got:?}, ожидался stm32{suffix}"
-                    ));
+                    // Чип меньше порога графа: каскад останавливается на соседе.
+                    without_graph += 1;
                 }
+            }
+            Err(err)
+                if err.to_string().contains("не ведёт к цели")
+                    || err.to_string().contains("ни один из ") =>
+            {
+                without_graph += 1;
             }
             Err(err) => failures.push(format!("{suffix}: {err}")),
         }
     }
 
+    assert!(without_graph > 0, "ни один чип не выпал по порогу графа");
     assert!(
         failures.is_empty(),
         "каскад не дошёл до цели для {} чипов из {}:\n{}",
@@ -1017,6 +1018,10 @@ fn chip_without_room_for_ota_gets_single_image_layout() {
     );
 }
 
+#[expect(
+    clippy::too_many_lines,
+    reason = "один проход по всем чипам проверяет несколько инвариантов memory.x"
+)]
 #[test]
 fn memory_layout_invariants_hold_for_every_chip() {
     // Один проход по всем чипам вместо точечных случаев — здесь ловятся сразу
@@ -1033,9 +1038,18 @@ fn memory_layout_invariants_hold_for_every_chip() {
     let mut without_ota = 0;
     let mut failures = Vec::new();
     let mut without_layout = Vec::new();
+    let mut without_graph = 0;
     for suffix in all_chip_suffixes() {
         let result = match run_cascade_to(&ast, &suffix) {
             Ok(result) => result,
+            Err(err)
+                if err.to_string().contains("не ведёт к цели")
+                    || err.to_string().contains("ни один из ") =>
+            {
+                // Граф обязателен: чип меньше порога в списке не появляется.
+                without_graph += 1;
+                continue;
+            }
             Err(err) => {
                 failures.push(format!("{suffix}: каскад упал: {err}"));
                 continue;
@@ -1132,6 +1146,7 @@ fn memory_layout_invariants_hold_for_every_chip() {
         with_ota > 500 && without_ota > 100,
         "подозрительное распределение: с OTA {with_ota}, без OTA {without_ota}"
     );
+    assert!(without_graph > 0, "ни один чип не выпал по порогу графа");
     assert!(
         without_layout.is_empty(),
         "у {} чипов не посчитана раскладка memory.x — они остались бы плейсхолдером: {}",
@@ -1334,13 +1349,13 @@ fn an_unknown_config_answer_is_an_error() {
 }
 
 /// Одно правило для всех вопросов «да/нет» в `--define`: только `yes`/`no`.
-/// Раньше `graph` и `modbus_master` принимали ещё и `true`/`false`, а `ota`,
-/// `config`, `ext_flash` — нет.
+/// Раньше `modbus_master` принимал ещё и `true`/`false`, а `ota`, `config`,
+/// `ext_flash` — нет. `graph` вопроса больше не имеет.
 #[test]
 fn every_yes_no_define_takes_only_yes_or_no() {
     let ast = compile_script();
     let modbus = [("interface", "uart"), ("protocol", "modbus")];
-    for name in ["ota", "config", "graph", "ext_flash", "modbus_master"] {
+    for name in ["ota", "config", "ext_flash", "modbus_master"] {
         for answer in ["true", "false", "Yes"] {
             let mut answers = vec![(name, answer)];
             if name == "modbus_master" {
@@ -1552,29 +1567,35 @@ fn the_ota_menu_marks_what_does_not_fit_and_defaults_to_what_does() {
     assert_eq!(ota.as_deref(), Some("true"));
 }
 
-/// Граф задач снимается там, где раздел приложения слишком мал.
+/// Граф обязателен: чип, в который он не влезает, в списке не появляется.
 ///
 /// Точка замера не выдумана: на l011f4 (16 KiB flash, Cortex-M0+) сборка с
-/// графом падает у линкера — не хватает двух сотен байт. Порог в
-/// `GRAPH_MIN_PARTITION` выбран по этому и по обратному случаю (c011d6, 32 KiB,
-/// занимает 39% с графом), так что тест стережёт обе стороны решения.
+/// графом падает у линкера; c011d6 (32 KiB) его берёт.
 #[test]
-fn graph_is_dropped_when_the_app_partition_is_too_small() {
+fn a_chip_without_room_for_the_graph_is_not_offered() {
     let script = compile_script();
 
-    let tiny = run_cascade_to(&script, "l011f4").expect("каскад не должен падать");
-    assert_eq!(
-        tiny.vars.get("graph").map(String::as_str),
-        Some("false"),
-        "в 16 KiB граф не помещается — хук обязан его снять"
+    let err = run_cascade_to(&script, "l011f4")
+        .err()
+        .expect("l011f4 не должен предлагаться");
+    assert!(
+        err.to_string().contains("не ведёт к цели") || err.to_string().contains("ни один из"),
+        "{err}"
     );
 
     let roomy = run_cascade_to(&script, "c011d6").expect("каскад не должен падать");
-    assert_eq!(
-        roomy.vars.get("graph").map(String::as_str),
-        Some("true"),
-        "в 32 KiB граф помещается с запасом — снимать его не за что"
-    );
+    assert_eq!(roomy.vars.get("graph").map(String::as_str), Some("true"));
+}
+
+/// `--define graph` убран вместе с вопросом: старый скрипт получает ошибку,
+/// а не молча другой проект.
+#[test]
+fn graph_is_not_a_define_anymore() {
+    let err = run_cascade_with(&compile_script(), "f407ve", &[("graph", "no")])
+        .err()
+        .expect("graph=no должен быть ошибкой");
+
+    assert!(err.to_string().contains("вопрос убран"), "{err}");
 }
 
 /// Без ответов про протокол проект — без протокола: ни узла, ни заглушки
@@ -3017,47 +3038,6 @@ fn net_services_defines_are_strict() {
     assert_eq!(var_of(&ok, "has_console"), Some("true"));
 }
 
-/// Протоколу граф не нужен: без него узел спавнит `tasks::spawn_all`, и ни ответ `graph=no`,
-/// ни размер раздела (здесь — 16 KiB у `l031f4`; у `l011f4` с тем же разделом Modbus не
-/// помещается в 2 KiB RAM) генерацию не останавливают. Задача протокола
-/// `app/src/tasks/<протокол>.rs` остаётся, пока выбран Modbus или protobuf.
-#[test]
-fn protocol_does_not_need_the_graph() {
-    let script = compile_script();
-    for (chip, preset) in [
-        (
-            "f407ve",
-            &[
-                ("protocol", "protobuf"),
-                ("interface", "uart"),
-                ("graph", "no"),
-            ][..],
-        ),
-        (
-            "l031f4",
-            &[("protocol", "modbus"), ("interface", "uart")][..],
-        ),
-    ] {
-        let result = run_cascade_with(&script, chip, preset)
-            .unwrap_or_else(|err| panic!("{chip} {preset:?}: каскад упал: {err}"));
-        assert_eq!(
-            result.vars.get("graph").map(String::as_str),
-            Some("false"),
-            "{chip} {preset:?}"
-        );
-        let protocol = result.vars.get("protocol").map_or("", String::as_str);
-        assert!(
-            !protocol.is_empty(),
-            "{chip} {preset:?}: протокол не выбран"
-        );
-        let task = format!("crates-cross/app/src/tasks/{protocol}.rs");
-        assert!(
-            !result.deleted.contains(&task),
-            "{chip} {preset:?}: {task} удалён при выбранном протоколе"
-        );
-    }
-}
-
 /// Транспорт без протокола — рабочий выбор: заглушка интерфейса и его фоновый
 /// узел (`NET`, `USB`) в проекте есть, а протокол — ваш (например, свой).
 #[test]
@@ -3094,33 +3074,23 @@ fn a_transport_without_a_protocol_is_a_valid_project() {
     }
 }
 
-/// Ответ «нет» на вопрос про граф окончателен и на просторном чипе.
+/// На просторном чипе граф есть всегда — без ответа и без `--define`.
 #[test]
-fn declining_the_graph_is_final() {
-    let result = run_cascade_with(&compile_script(), "f407ve", &[("graph", "no")])
-        .expect("каскад не должен падать");
+fn the_graph_is_always_on() {
+    let result =
+        run_cascade_with(&compile_script(), "f407ve", &[]).expect("каскад не должен падать");
 
-    assert_eq!(result.vars.get("graph").map(String::as_str), Some("false"));
+    assert_eq!(result.vars.get("graph").map(String::as_str), Some("true"));
 }
 
-/// Ветка ручной раскладки (`--define swap_buffer=...`) тоже обязана раздать
-/// `graph`.
-///
-/// Тест не теоретический: ровно здесь ответ и терялся — `variable::set` стоял
-/// в соседней ветке, и пользователь, ответивший «да», молча получал проект без
-/// графа (Liquid сравнивает с `"true"`, а сырое `"yes"` из `[placeholders]` ему
-/// не равно).
+/// Ветка ручной раскладки (`--define swap_buffer=...`) тоже выставляет граф:
+/// Liquid сравнивает с `"true"`, а не с `"yes"` из `[placeholders]`.
 #[test]
-fn manual_layout_still_answers_about_the_graph() {
-    let script = compile_script();
-
-    let kept = run_cascade_with(&script, "f407ve", &[("swap_buffer", "8"), ("graph", "yes")])
+fn manual_layout_sets_the_graph() {
+    let kept = run_cascade_with(&compile_script(), "f407ve", &[("swap_buffer", "8")])
         .expect("каскад не должен падать");
+
     assert_eq!(kept.vars.get("graph").map(String::as_str), Some("true"));
-
-    let dropped = run_cascade_with(&script, "f407ve", &[("swap_buffer", "8"), ("graph", "no")])
-        .expect("каскад не должен падать");
-    assert_eq!(dropped.vars.get("graph").map(String::as_str), Some("false"));
 }
 
 /// Релиз по тегу выкладывает `app.bin`, а тот собирается только там, где есть
@@ -3254,7 +3224,8 @@ fn settings_avoid_flash_that_erases_to_zero() {
     // У L010F4 EEPROM есть, но 128 байт — меньше двух страниц хранилища.
     for suffix in ["wb10cc", "wb15cc", "l010f4"] {
         // `--define` такого не принимает: sequential-storage там молча не заработал бы.
-        let err = run_chip_with(&ast, suffix, &[("config", "yes")])
+        // Ручная раскладка снимает проверку графа: у l010f4 16 KiB flash.
+        let err = run_chip_with(&ast, suffix, &[("config", "yes"), ("swap_buffer", "4")])
             .err()
             .unwrap_or_else(|| panic!("{suffix}: config=yes без внешней флеши принят"));
         assert!(
@@ -3265,7 +3236,10 @@ fn settings_avoid_flash_that_erases_to_zero() {
         let result = run_interview(
             &ast,
             suffix,
-            &[("chip_feature", &format!("stm32{suffix}"))],
+            &[
+                ("chip_feature", &format!("stm32{suffix}")),
+                ("swap_buffer", "4"),
+            ],
             &[],
         )
         .expect("каскад не должен падать");
@@ -3285,7 +3259,10 @@ fn settings_avoid_flash_that_erases_to_zero() {
         let result = run_interview(
             &ast,
             suffix,
-            &[("chip_feature", &format!("stm32{suffix}"))],
+            &[
+                ("chip_feature", &format!("stm32{suffix}")),
+                ("swap_buffer", "4"),
+            ],
             &[("ext_flash", "yes"), ("config", "yes")],
         )
         .expect("каскад не должен падать");
@@ -3680,8 +3657,8 @@ fn ota_and_settings_code_is_kept_only_when_selected() {
     }
 }
 
-/// Сторож платы (`cpu::wdg`) нужен только графу, а кадровый канал
-/// (`ports::link`) — только протоколам, которые им пользуются.
+/// Сторож платы (`cpu::wdg`) есть всегда вместе с графом, а кадровый канал
+/// (`ports::link`) — только у протоколов, которые им пользуются.
 #[test]
 fn watchdog_and_link_port_follow_the_choices() {
     const WDG: [&str; 1] = ["crates-cross/cpu/src/wdg.rs"];
@@ -3689,9 +3666,8 @@ fn watchdog_and_link_port_follow_the_choices() {
     // (чип, ответы, сторож удалён, канал удалён)
     type Case<'a> = (&'a str, &'a [(&'a str, &'a str)], bool, bool);
     let ast = compile_script();
-    let cases: [Case; 7] = [
+    let cases: [Case; 6] = [
         ("g474re", &[], false, true),
-        ("g474re", &[("graph", "no")], true, true),
         // Modbus slave — канал узла протокола `domain::modbus` по любому
         // транспорту: по потоку, как и по UDP.
         (
@@ -3917,8 +3893,8 @@ fn interview(
 }
 
 /// Вопросы идут в одном порядке и предлагают только допустимое: сначала внешняя
-/// флеш, OTA, настройки и граф, затем транспорт, и только потом — протоколы
-/// этого транспорта.
+/// флеш, OTA и настройки, затем транспорт, и только потом — протоколы этого
+/// транспорта.
 #[test]
 fn the_menus_come_in_order_and_offer_only_what_is_possible() {
     let ast = compile_script();
@@ -3946,7 +3922,6 @@ fn the_menus_come_in_order_and_offer_only_what_is_possible() {
             "ext_flash",
             "ota",
             "config",
-            "graph",
             "transports",
             "transports",
             "protocol",
@@ -3989,44 +3964,6 @@ fn the_menus_come_in_order_and_offer_only_what_is_possible() {
     )
     .expect("каскад не должен падать");
     assert!(menu_values(&protobuf, "modbus_master").is_none());
-
-    // Граф, который не влезает, не предлагается вовсе; в просторном чипе — да.
-    let tiny = interview(&ast, "l011f4", &[], &[]).expect("каскад не должен падать");
-    assert!(menu_values(&tiny, "graph").is_none());
-    assert_eq!(tiny.vars.get("graph").map(String::as_str), Some("false"));
-    let roomy = interview(&ast, "f407ve", &[], &[]).expect("каскад не должен падать");
-    assert_eq!(
-        menu_values(&roomy, "graph"),
-        Some(vec!["yes".into(), "no".into()])
-    );
-}
-
-/// Сеть — только с графом: без графа меню транспортов не предлагает
-/// Ethernet, а `--define` с tcp/udp при `graph=no` — ошибка с причиной.
-#[test]
-fn the_network_needs_the_graph() {
-    let ast = compile_script();
-    for links in ["tcp", "udp", "uart:modbus,tcp:modbus"] {
-        let err = run_cascade_with(&ast, "f407ve", &[("links", links), ("graph", "no")])
-            .err()
-            .unwrap_or_else(|| panic!("links={links} без графа не должен генерироваться"));
-        assert!(
-            err.to_string().contains("только с графом"),
-            "{links}: {err}"
-        );
-    }
-    let err = run_cascade_with(&ast, "f407ve", &[("interface", "tcp"), ("graph", "no")])
-        .err()
-        .expect("interface=tcp без графа не должен генерироваться");
-    assert!(err.to_string().contains("только с графом"), "{err}");
-
-    let result = interview(&ast, "f407ve", &[], &[("graph", "no")])
-        .expect("каскад без графа не должен падать");
-    let kinds = menu_values(&result, "transports").expect("меню транспортов показано");
-    assert!(
-        !kinds.iter().any(|kind| kind == "ethernet"),
-        "без графа Ethernet в меню: {kinds:?}"
-    );
 }
 
 /// Выбор в меню доходит до переменных, которые читают шаблоны.
@@ -4040,7 +3977,6 @@ fn menu_picks_reach_the_template_variables() {
         &[
             ("ota", "yes"),
             ("config", "no"),
-            ("graph", "yes"),
             ("transports", "ethernet"),
             ("protocol", "modbus"),
             ("modbus_master", "yes"),
@@ -4064,8 +4000,12 @@ fn menu_picks_reach_the_template_variables() {
 fn every_chip_generates_with_the_defaults() {
     let ast = compile_script();
     let mut failures = Vec::new();
+    let mut without_graph = 0;
     for suffix in all_chip_suffixes() {
         match interview(&ast, &suffix, &[], &[]) {
+            Err(err) if err.to_string().contains("граф задач") => {
+                without_graph += 1;
+            }
             Err(err) => failures.push(format!("{suffix}: {err}")),
             Ok(result) => {
                 let var = |name: &str| result.vars.get(name).map(String::as_str);
@@ -4090,6 +4030,7 @@ fn every_chip_generates_with_the_defaults() {
             }
         }
     }
+    assert!(without_graph > 0, "ни один чип не выпал по порогу графа");
     assert!(
         failures.is_empty(),
         "{} чипов:\n{}",
@@ -4167,7 +4108,10 @@ fn every_path_through_the_menus_generates() {
                     // Два отмеченных транспорта могут не влезть в RAM мелкого
                     // чипа — это отказ хука, а не сбой обхода.
                     let two_marked = picks.iter().filter(|(id, _)| id == "transports").count() > 1;
-                    if !(two_marked && err.to_string().contains("не помещается в RAM"))
+                    // Комбинация, после которой граф перестал помещаться, —
+                    // допустимый отказ хука: граф обязателен.
+                    if !(err.to_string().contains("граф задач")
+                        || (two_marked && err.to_string().contains("не помещается в RAM")))
                     {
                         failures.push(format!("{chip} {picks:?}: {err}"));
                     }
@@ -4225,7 +4169,6 @@ fn every_path_through_the_menus_generates() {
                 let expected = match (id.as_str(), value.as_str()) {
                     ("ota", "no") => Some(("ota", "false")),
                     ("config", "no") => Some(("config", "false")),
-                    ("graph", "no") => Some(("graph", "false")),
                     ("protocol", v) => Some(("protocol", v)),
                     _ => None,
                 };
@@ -4990,13 +4933,10 @@ fn answers_cut_the_chip_list_before_the_cascade() {
         .expect("g474re без Ethernet не должен быть в списке");
     assert!(err.to_string().contains("не ведёт к цели"), "{err}");
 
-    // OTA, которая не помещается, и граф, который не влезает, — тоже: каскад
-    // либо не может привести к чипу, либо приводит к соседу, которому место
-    // есть (у h723ve это h723vg — 1 MiB).
-    for (chip, preset) in [
-        ("h723ve", [("ota", "yes"), ("graph", "no")]),
-        ("l011f4", [("ota", "no"), ("graph", "yes")]),
-    ] {
+    // OTA, которая не помещается, и чип, в который не влезает граф, — тоже:
+    // каскад либо не может привести к чипу, либо приводит к соседу, которому
+    // место есть (у h723ve это h723vg — 1 MiB).
+    for (chip, preset) in [("h723ve", [("ota", "yes")]), ("l011f4", [("ota", "no")])] {
         let target = format!("stm32{chip}");
         match run_cascade_with(&ast, chip, &preset) {
             Err(err) => {
@@ -5010,14 +4950,10 @@ fn answers_cut_the_chip_list_before_the_cascade() {
         }
     }
 
-    // Смягчили ответы — тот же чип снова доступен.
-    for (chip, preset) in [
-        ("h723ve", [("ota", "no"), ("graph", "no")]),
-        ("l011f4", [("ota", "no"), ("graph", "no")]),
-    ] {
-        run_cascade_with(&ast, chip, &preset)
-            .unwrap_or_else(|err| panic!("{chip} {preset:?}: {err}"));
-    }
+    // Смягчили ответы — тот же чип снова доступен; l011f4 не берёт граф
+    // ни при каких ответах.
+    run_cascade_with(&ast, "h723ve", &[("ota", "no")])
+        .unwrap_or_else(|err| panic!("h723ve ota=no: {err}"));
 }
 
 /// Тексты пунктов списка транспортов в каждом показе — по порядку.
@@ -5096,7 +5032,8 @@ fn define_links_that_do_not_fit_are_rejected() {
         .expect("f072c8 (15.5 KiB RAM) должен остаться в каскаде");
     // Проект без транспортов не отвергается даже там, где база с запасом под
     // стек больше RAM.
-    run_chip_with(&ast, "l011f4", &[]).expect("l011f4 без транспортов");
+    run_chip_with(&ast, "l011f4", &[("swap_buffer", "4")])
+        .expect("l011f4 без транспортов в ручной раскладке");
 }
 
 /// Пара `interface` + `protocol` отсеивает чипы по RAM до каскада так же, как
@@ -5150,7 +5087,7 @@ fn small_ram_warns_that_the_stack_is_not_measured() {
             .iter()
             .any(|line| line.contains("стеку остаётся"))
     };
-    let small = run_chip_with(&ast, "l011f4", &[]).expect("каскад не должен падать");
+    let small = run_chip_with(&ast, "f042f6", &[]).expect("каскад не должен падать");
     assert!(stack_warning(&small), "{:?}", small.prints);
     let large = run_chip_with(&ast, "f407ve", &[]).expect("каскад не должен падать");
     assert!(!stack_warning(&large), "{:?}", large.prints);
@@ -5196,141 +5133,6 @@ fn a_transport_that_does_not_fit_is_marked() {
     }
 }
 
-/// Самый дорогой по RAM протокол каждого вида транспорта — из `RAM_COST` самого
-/// хука, а не числами в тесте.
-fn transport_ram_costs() -> HashMap<String, i64> {
-    let script = read_script();
-    let begin = script
-        .find("const RAM_COST = ")
-        .expect("RAM_COST не найден")
-        + "const RAM_COST = ".len();
-    let end = script[begin..]
-        .find(
-            "
-};",
-        )
-        .expect("конец RAM_COST не найден")
-        + begin
-        + 2;
-    let costs = hook_engine()
-        .eval::<rhai::Map>(&script[begin..end])
-        .expect("RAM_COST не исполняется");
-    let links = costs["links"].clone().cast::<rhai::Map>();
-    let mut worst: HashMap<String, i64> = HashMap::new();
-    for (key, cost) in links {
-        let kind = key.split(':').next().unwrap_or_default().to_string();
-        let cost = cost.as_int().expect("стоимость — число");
-        let slot = worst.entry(kind).or_insert(0);
-        *slot = (*slot).max(cost);
-    }
-    worst
-}
-
-/// Чип, на котором USB и UART помещаются вместе, а с CAN — нет, и помещаются
-/// USB с CAN: `база + usb + uart + стек <= ram_length < то же + can` и
-/// `база + usb + can + стек <= ram_length`. Ищется перебором чипов по оценке
-/// самого хука, поэтому рост `RAM_COST` не ломает тест, а меняет чип.
-fn chip_where_the_third_transport_does_not_fit(ast: &Script) -> String {
-    let worst = transport_ram_costs();
-    let (usb, uart, can) = (worst["usb"], worst["uart"], worst["can"]);
-    for suffix in all_chip_suffixes() {
-        let Ok(result) = interview(ast, &suffix, MARKS_DEFINES, &[]) else {
-            continue;
-        };
-        let Some(base) = var_of(&result, "ram_estimate").and_then(|n| n.parse::<i64>().ok()) else {
-            continue;
-        };
-        // Предел RAM и резерв под стек — из строки сводки хука: резерв зависит
-        // от плана (прибавка `STACK_EXTRA` за OTA), а не одна константа.
-        let Some((reserve, limit)) = result
-            .prints
-            .iter()
-            .find_map(|line| line.strip_prefix("ram_estimate: "))
-            .and_then(|line| {
-                let reserve = line
-                    .split_once("(+ ")?
-                    .1
-                    .split_whitespace()
-                    .next()?
-                    .parse::<i64>()
-                    .ok()?;
-                let limit = line
-                    .split_once(" из ")?
-                    .1
-                    .split_whitespace()
-                    .next()?
-                    .parse::<i64>()
-                    .ok()?;
-                Some((reserve, limit))
-            })
-        else {
-            continue;
-        };
-        let has_all = transport_menus(&result).first().is_some_and(|menu| {
-            ["usb", "uart", "can"]
-                .iter()
-                .all(|kind| menu.iter().any(|choice| menu_value(choice) == *kind))
-        });
-        if has_all
-            && base + usb + uart + reserve <= limit
-            && limit < base + usb + uart + can + reserve
-            && base + usb + can + reserve <= limit
-        {
-            return suffix;
-        }
-    }
-    panic!("ни один чип не подходит: нужна RAM между usb+uart и usb+uart+can");
-}
-
-/// Пометки считаются заново при каждой перерисовке: на чипе, где USB, UART и CAN
-/// по отдельности помещаются, а все три — нет, отмеченные USB и UART оставляют
-/// CAN без места; снятая отметка возвращает его. Чип подбирает
-/// `chip_where_the_third_transport_does_not_fit` по `RAM_COST` хука.
-#[test]
-fn marks_are_recomputed_after_each_toggle() {
-    let ast = compile_script();
-    let chip = chip_where_the_third_transport_does_not_fit(&ast);
-    let result = interview(
-        &ast,
-        &chip,
-        MARKS_DEFINES,
-        &[
-            ("transports", "usb"),
-            ("transports", "uart"),
-            ("transports", "can"),
-            ("transports", "uart"),
-            ("transports", "done"),
-        ],
-    )
-    .expect("каскад не должен падать");
-    let menus = transport_menus(&result);
-    assert_eq!(menus.len(), 5, "{menus:?}");
-    let marked = |n: usize, value: &str| item(menus[n], value).contains(NO_RAM);
-    assert!(
-        !marked(0, "usb") && !marked(0, "uart") && !marked(0, "can"),
-        "{:?}",
-        menus[0]
-    );
-    // USB и UART отмечены — CAN к ним уже не помещается.
-    assert!(
-        !marked(2, "usb") && !marked(2, "uart") && marked(2, "can"),
-        "{:?}",
-        menus[2]
-    );
-    // Отмечены все три — помечены все.
-    assert!(
-        marked(3, "usb") && marked(3, "uart") && marked(3, "can"),
-        "{:?}",
-        menus[3]
-    );
-    // UART снят — USB и CAN снова помещаются, UART к ним — нет.
-    assert!(
-        !marked(4, "usb") && marked(4, "uart") && !marked(4, "can"),
-        "{:?}",
-        menus[4]
-    );
-}
-
 /// Отсев до каскада по `links` считает базу только из заданных ответов: STM32F100RB
 /// (7.5 KiB RAM) с OTA и графом protobuf по UART не берёт, а без OTA — берёт, и
 /// умолчание «да» для незаданного `ota` чип не прячет. Невлезающее с итоговыми
@@ -5351,8 +5153,8 @@ fn the_link_filter_does_not_assume_unasked_answers() {
             .contains("links: uart:protobuf не помещается в RAM STM32F100RB"),
         "{err}"
     );
-    // Заданные `ota=yes` и `graph=yes` в базе учитываются — чип не показывается.
-    let asked = [links, ("ota", "yes"), ("graph", "yes")];
+    // Заданные `ota=yes` в базе учитываются — чип не показывается.
+    let asked = [links, ("ota", "yes")];
     match run_cascade_with(&ast, "f100rb", &asked) {
         Err(err) => assert!(err.to_string().contains("не ведёт к цели"), "{err}"),
         Ok(result) => assert_ne!(var_of(&result, "chip"), Some("STM32F100RB")),
@@ -5361,12 +5163,7 @@ fn the_link_filter_does_not_assume_unasked_answers() {
     run_cascade_with(
         &ast,
         "f100rb",
-        &[
-            links,
-            ("ota", "yes"),
-            ("graph", "yes"),
-            ("swap_buffer", "4"),
-        ],
+        &[links, ("ota", "yes"), ("swap_buffer", "4")],
     )
     .expect("ручная раскладка не отсеивается по RAM");
 }

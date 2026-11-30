@@ -3,8 +3,7 @@
 //!
 //! **Точки входа.** [`run`](crate::cpu_load::run) — ручной цикл исполнителя из `main`; [`SleepTicks`](crate::cpu_load::SleepTicks),
 //! [`sleep_ticks`](crate::cpu_load::sleep_ticks) и [`record_sleep_ticks`](crate::cpu_load::record_sleep_ticks) — счётчик сна; `load::CpuLoad` —
-//! арифметика замера; {% if graph == "true" %}`CPU_LOAD_FRAG` и [`task`](crate::cpu_load::task) публикуют процент{% else %}[`log_load`](crate::cpu_load::log_load) пишет
-//! процент в лог{% endif %}.
+//! арифметика замера; `CPU_LOAD_FRAG` и [`task`](crate::cpu_load::task) публикуют процент.
 //!
 //! **Инварианты.** `main` держит ручной цикл, а не `#[embassy_executor::main]`:
 //! у макроса `WFE` спрятан внутри `Executor::run`, счётчик сна перестаёт расти, и
@@ -13,8 +12,8 @@
 //! (`cpu_load::sleep_ticks`), пополняет его [`run`](crate::cpu_load::run).
 //!
 //! **Куда смотреть.** `crates-cross/app/src/main.rs` — запуск; `load` — host-тесты;
-//! {% if graph == "true" %}`crates-cross/app/src/graph.rs` — подписчик{% else %}`crates-cross/app/src/tasks.rs` — спавн{% endif %};
-//! `docs/architecture.md` — «Узлы не падают».
+//! `crates-cross/app/src/graph.rs` — подписчик; `docs/architecture.md` —
+//! «Узлы не падают».
 
 /// Загрузка процессора по двум счётчикам тиков: чистая арифметика без
 /// времени, железа и каналов — см. модуль.
@@ -25,14 +24,8 @@ pub mod load;
 mod sampling;
 
 pub use sampling::SleepTicks;
-pub use sampling::{record_sleep_ticks, run, sleep_ticks};
-// {%- if graph == "true" %}
-pub use sampling::WATCHDOG;
-// {%- else %}
-pub use sampling::log_load;
-// {%- endif %}
+pub use sampling::{WATCHDOG, record_sleep_ticks, run, sleep_ticks};
 
-// {%- if graph == "true" %}
 use embassy_time::Timer;
 
 use load::CpuLoad;
@@ -122,4 +115,3 @@ pub async fn task(ctx: CpuLoadCtx<'_>) {
         }
     }
 }
-// {%- endif %}
