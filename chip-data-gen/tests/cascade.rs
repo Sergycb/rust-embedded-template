@@ -1583,8 +1583,7 @@ fn a_chip_without_room_for_the_graph_is_not_offered() {
         "{err}"
     );
 
-    let roomy = run_cascade_to(&script, "c011d6").expect("каскад не должен падать");
-    assert_eq!(roomy.vars.get("graph").map(String::as_str), Some("true"));
+    run_cascade_to(&script, "c011d6").expect("каскад не должен падать");
 }
 
 /// `--define graph` убран вместе с вопросом: старый скрипт получает ошибку,
@@ -3074,23 +3073,17 @@ fn a_transport_without_a_protocol_is_a_valid_project() {
     }
 }
 
-/// На просторном чипе граф есть всегда — без ответа и без `--define`.
+/// Граф — не переменная Liquid: после удаления вопроса её не должно быть
+/// ни в обычной генерации, ни в ручной раскладке.
 #[test]
-fn the_graph_is_always_on() {
-    let result =
+fn the_graph_is_not_a_variable() {
+    let plain =
         run_cascade_with(&compile_script(), "f407ve", &[]).expect("каскад не должен падать");
+    assert!(!plain.vars.contains_key("graph"));
 
-    assert_eq!(result.vars.get("graph").map(String::as_str), Some("true"));
-}
-
-/// Ветка ручной раскладки (`--define swap_buffer=...`) тоже выставляет граф:
-/// Liquid сравнивает с `"true"`, а не с `"yes"` из `[placeholders]`.
-#[test]
-fn manual_layout_sets_the_graph() {
-    let kept = run_cascade_with(&compile_script(), "f407ve", &[("swap_buffer", "8")])
+    let manual = run_cascade_with(&compile_script(), "f407ve", &[("swap_buffer", "8")])
         .expect("каскад не должен падать");
-
-    assert_eq!(kept.vars.get("graph").map(String::as_str), Some("true"));
+    assert!(!manual.vars.contains_key("graph"));
 }
 
 /// Релиз по тегу выкладывает `app.bin`, а тот собирается только там, где есть
@@ -3986,7 +3979,6 @@ fn menu_picks_reach_the_template_variables() {
     let var = |name: &str| result.vars.get(name).map(String::as_str);
     assert_eq!(var("ota"), Some("true"));
     assert_eq!(var("config"), Some("false"));
-    assert_eq!(var("graph"), Some("true"));
     assert_eq!(var("interface"), Some("tcp"));
     assert_eq!(var("protocol"), Some("modbus"));
     assert_eq!(var("modbus_master"), Some("true"));
@@ -4159,7 +4151,7 @@ fn every_path_through_the_menus_generates() {
             if !allowed.contains(&interface) {
                 failures.push(format!("{chip} {picks:?}: {protocol} поверх {interface}"));
             }
-            for name in ["ota", "config", "graph", "modbus_master"] {
+            for name in ["ota", "config", "modbus_master"] {
                 if !matches!(var(name), Some("true" | "false")) {
                     failures.push(format!("{chip} {picks:?}: {name} = {:?}", var(name)));
                 }

@@ -1,10 +1,8 @@
 //! Узел `OTA`: принимает образ командами от узла протокола и применяет его.
 //!
-//! Здесь, а не в `crates-cross/app`, по общему правилу проекта
-// {%- if graph == "true" %}
-//! (см. `domain::heartbeat`)
-// {%- endif %}
-//! — что узел делает — логика, и проверяется она на хосте: адаптер
+//! Здесь, а не в `crates-cross/app`, по общему правилу проекта (см.
+//! `domain::heartbeat`) — что узел делает — логика, и проверяется она на
+//! хосте: адаптер
 //! обновления — настоящий, над разделами в памяти.
 //!
 //! Образ приходит не по своему каналу: узел протокола переводит свои сообщения в
@@ -41,12 +39,7 @@
 //! Образ всегда подписан: `Start` без подписи отвергается до стирания, а
 //! `Finish` применяет образ [`apply`](crate::ota::apply)
 //! — с проверкой версии против версии этой прошивки, которую узел получает во
-//! входе
-// {%- if graph == "true" %}
-//! (`OtaWiring::running_version`, `crates-cross/app/src/graph.rs`).
-// {%- else %}
-//! (поле `running_version` контекста `OtaCtx`, `crates-cross/app/src/tasks/ota.rs`).
-// {%- endif %}
+//! входе (`OtaWiring::running_version`, `crates-cross/app/src/graph.rs`).
 //! Подробности — `docs/hardware.md`.
 
 /// Команды узлу и исходы на них: куски образа, подпись, коды для хоста — см.
@@ -95,16 +88,9 @@ use crate::tick::deadline;
 
 /// Ёмкость входов `CMD` и `ASK`, байт: запрос (кусок
 /// [`CHUNK_BYTES`](crate::ota::commands::CHUNK_BYTES) со смещением и длиной,
-/// тег варианта, номер клиента) и ответ. Одно число на
-// {%- if graph == "true" %}
-/// граф (`request:` и `serves:` в `OTA_FRAG`). Во фрагменте оно записано
-/// литералом — макрос не принимает путь, — так что меняется в трёх местах.
-// {%- else %}
-/// фрагмент (`request:` и `serves:` в `OTA_FRAG`) и на `static` входов
-/// (`crates-cross/app/src/tasks/ota.rs`). Во фрагменте оно записано
-/// литералом — макрос не принимает путь, — так что меняется во всех этих
-/// местах вместе.
-// {%- endif %}
+/// тег варианта, номер клиента) и ответ. Одно число на граф (`request:` и
+/// `serves:` в `OTA_FRAG`). Во фрагменте оно записано литералом — макрос не
+/// принимает путь, — так что меняется в трёх местах.
 pub const CMD_BYTES: usize = 144;
 
 const _: () = assert!(
@@ -231,27 +217,16 @@ pub const fn cmd_parked(clients: usize) -> usize {
     if clients > 2 { clients - 1 } else { 1 }
 }
 
-// {%- if graph == "true" %}
 // Узел объявлен рядом со своей задачей, как `HEARTBEAT_FRAG` в
 // `domain::heartbeat`; compose-site (`crates-cross/app/src/graph.rs`) только
 // перечисляет фрагмент, называет узел (`as OTA`) и кормит его входом.
-// {%- else %}
-// Узел объявлен рядом со своей задачей; задача модуля
-// `crates-cross/app/src/tasks/ota.rs` кормит его входом.
-// {%- endif %}
 // Слова DSL и зачем они здесь:
 //
 // - `boot: inputs: …` — собственная привязка фрагмента.
-// {%- if graph == "true" %}
 //   Compose-site пишет
 //   `fragments: [::domain::OTA_FRAG<…> as OTA = ::domain::ota::OtaWiring { … }]`,
 //   `spawn_all` связывает её первой строкой пролога, инициализаторы слотов
 //   ниже читают её поля.
-// {%- else %}
-//   Без графа её никто не заполняет: задача `crates-cross/app/src/tasks/ota.rs`
-//   собирает `OtaCtx` сама, слоты — её локальные переменные с теми же
-//   начальными значениями.
-// {%- endif %}
 // - `CONFIRMED` — подтверждён ли образ в этом запуске (см. `begin`). Начальное
 //   значение — из свойств образа бинарника (константа `IMAGE` типа
 //   `domain::ota::Image` в `crates-cross/app/src/main.rs`{% if test_image == "true" %} и
@@ -260,24 +235,15 @@ pub const fn cmd_parked(clients: usize) -> usize {
 //   себя не подтверждает, и следующий сброс его откатывает{% endif %}.
 // - `request: [CMD: …]` — запрос с ответом (`sync-request`), а не очередь:
 //   протокол отвечает хосту исходом именно своей команды.
-// {%- if graph == "true" %}
 //   Клиент — `Client`: requester из аксессора графа `ota_cmd_requester()` и
 //   номер транспорта, который раздаёт compose-site.
-// {%- else %}
-//   Клиент — `Client`: requester входа и номер транспорта, которые раздаёт
-//   `crates-cross/app/src/tasks/ota.rs`.
-// {%- endif %}
 // - `serves: [ASK: …]` — тот же вход для клиента, которому нельзя ждать
 //   исхода в вызове (узел протокола, обслуживающий свой канал): он объявляет
 //   ребро `asks: [OTA.ASK: …; квота tag …]`, шлёт команду не дожидаясь и
 //   забирает исход из `reply()`. Очередь — сумма квот рёбер (считает
 //   `supervisor`); без спрашивающих она пустая, и `ASK` молчит.
 // - Ёмкость `CMD` и `ASK` — `CMD_BYTES`, литералом: макрос другого не
-//   принимает.
-// {%- if graph != "true" %}
-//   Её же берут `static` входов (`crates-cross/app/src/tasks/ota.rs`).
-// {%- endif %}
-//   Менять все места вместе.
+//   принимает. Менять все места вместе.
 // - `PARKED` — мест ожидания у `CMD` (`parked`): клиентов входа знает не
 //   фрагмент, а compose-site — `cmd_parked` от их числа из генерации. Без
 //   этого мест было бы `sync_request::PARKED_CALLERS`, и ждущие сверх него
@@ -292,10 +258,8 @@ pub const fn cmd_parked(clients: usize) -> usize {
 //   допущение, что `NoopRawMutex` у `Lock`). Цена на compose-site —
 //   фича `supervisor/local-resources` и `unsafe`-блок на каждый
 //   `local`-`static`.
-// {%- if graph == "true" %}
 //   Подробнее — `crates-cross/app/src/graph.rs`.
 // - Без `watchdog:` намеренно — см. `task`.
-// {%- endif %}
 // - `ready` — образ подтверждён (или попытка была): стирания `STATE` при
 //   старте в этом запуске уже не будет (см. `begin`){% if has_usb == "true" %}; ждёт этого узел `USB`{% endif %}.
 supervisor::supervisor_fragment! {
@@ -322,21 +286,15 @@ supervisor::supervisor_fragment! {
         task: $crate::ota::task;
 }
 
-// {%- if graph == "true" %}
 /// Узел `OTA`: отвечает на команды приёма образа, пока жив граф.
-// {%- else %}
-/// Узел `OTA`: отвечает на команды приёма образа.
-// {%- endif %}
 ///
 /// Не выходит никогда: каждая команда получает ответ — исход или код
 /// отказа, — и узел ждёт следующую.
-// {%- if graph == "true" %}
 ///
 /// Без `watchdog:` намеренно — по тому же правилу, что у
 /// [`heartbeat::task`](crate::heartbeat::task): отметка ставится после
 /// реального прогресса, а команды может не быть всю жизнь платы. Аппаратный
 /// сторож кормит тикер графа, а не какой-то узел.
-// {%- endif %}
 pub async fn task<D, S, R, const PARKED: usize>(
     ctx: OtaCtx<'_, Updater<Partitions<D, S>>, R, PARKED>,
 ) where

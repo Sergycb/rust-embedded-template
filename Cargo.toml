@@ -110,15 +110,10 @@ thiserror    = { version = "2.0.21", default-features = false }
 # сеть, файлы и время сюда не приезжают. В прошивку не уезжает:
 # dev-зависимости path-зависимости cargo не собирает.
 tokio        = { version = "1.54.1", default-features = false, features = ["rt", "macros"] }
-# {%- if graph == "true" %}
 # Задачи графа живут в `domain` (`domain::heartbeat`), а граф, который их спавнит, —
 # в `crates-cross/app`. Контекст, который фрагмент эмитит в `domain` (`ctx:`),
 # снимает с задачи знание о графе, но не о типах, которыми граф с ней
 # разговаривает: `Heartbeat` и хэндлы каналов приходят отсюда.
-# {%- else %}
-# Задачи узлов живут в `domain`, а спавнит их `crates-cross/app`: контекст
-# задачи и хэндлы каналов приходят отсюда.
-# {%- endif %}
 # Фичи здесь не объявлены: слова DSL фрагментов включает
 # `crates-host/domain/Cargo.toml`, `metadata-name` и слова графа —
 # `crates-cross/Cargo.toml`; в прошивке они складываются.
@@ -129,13 +124,8 @@ tokio        = { version = "1.54.1", default-features = false, features = ["rt",
 supervisor   = { git = "https://github.com/Sergycb/rust-lib.git", rev = "6887070c427ed74044c6b0478d71f4e30e4a1ed0" }
 # {%- endcomment %}
 #{{newline}}supervisor   = { git = "{{rust_lib}}.git", rev = "{{rust_lib_rev}}" }
-# Время в проекте одно — `embassy_time::Duration`: тем же типом
-# {%- if graph == "true" %}
-# граф задаёт свои таймауты,
-# {%- else %}
-# узлы задают свои таймауты,
-# {%- endif %}
-# а `core::time::Duration` стоил бы вызова `__aeabi_uldivmod`
+# Время в проекте одно — `embassy_time::Duration`: тем же типом граф задаёт
+# свои таймауты, а `core::time::Duration` стоил бы вызова `__aeabi_uldivmod`
 # на каждой конверсии. Версия та же, что в `crates-cross/Cargo.toml`, — иначе
 # в прошивке оказалось бы две несовместимые копии крейта.
 embassy-time = { version = "0.5.1" }

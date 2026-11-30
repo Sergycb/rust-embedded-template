@@ -16,12 +16,12 @@
 //
 // Порядок блоков (разделители `// ==== N.` ниже; порядок исполнения важен):
 //  1. Функции (без `variable::set`) и пороги раскладки
-//  2. rust_lib_rev, newline — до выбора чипа; rust_lib — после вопроса о графе
+//  2. rust_lib_rev, newline — до выбора чипа; rust_lib — после вопросов об OTA и настройках
 //  3. Таблицы chip-data/ (`import`)
 //  4. Ответы `--define` до каскада, меню, оценка RAM
 //  5. Отсев чипов и каскад (или `--define chip_feature`)
 //  6. Свойства чипа без вопросов: ядро, банки, сторож, кэш, сброс, RNG, раскладка
-//  7. Вопросы: ext_flash, ota, config, graph, источник библиотеки, транспорты и протокол, службы, RAM
+//  7. Вопросы: ext_flash, ota, config, источник библиотеки, транспорты и протокол, службы, RAM
 //  8. Раскладка памяти и memory.x (app, target-tests, boot)
 //  9. Производные флаги Liquid и удаление файлов под ответы
 // Все переменные Liquid — вызовы `variable::set`, все удаления — `file::delete`.
@@ -936,8 +936,6 @@ let wants_external = wants_config && wants_ext;
 if variable::is_set("graph") {
     throw "graph: вопрос убран — граф задач есть всегда; уберите --define graph";
 }
-let wants_graph = true;
-
 // Пороги для `plan()`: функция глобальных констант не видит.
 const LIMITS = #{ ota_min: OTA_MIN_ACTIVE, graph_min: GRAPH_MIN_PARTITION, eeprom_min: EEPROM_MIN };
 const WANTS = #{
@@ -945,7 +943,7 @@ const WANTS = #{
     ext_ota: wants_ext_ota,
     config: wants_config,
     external: wants_external,
-    graph: wants_graph,
+    graph: true,
 };
 
 // Что из ответов реально задано: в генерации через cargo-generate заданы все
@@ -1036,7 +1034,7 @@ const RAM_COST = #{
     // данные: с запуском в каждом бинарнике
     // (`EXECUTOR` и `start::POOL` — в `main.rs`, а не в библиотеке) компоновщик
     // кладёт статики в другом порядке, и `.bss` добирает до `.uninit` на 32
-    // байта больше при тех же символах — can-only-no-graph 3376 против 3344.
+    // байта больше при тех же символах.
     ota: #{ internal: 1984, external: 2160 },
     // По месту хранения (`config_store`): stm32f407ve 3912 против 3880,
     // stm32l073rz (EEPROM) 3868 против 3860, stm32h723ve 1988 против 1988.
@@ -1497,7 +1495,7 @@ wants_external = wants_config && wants_ext;
 if !variable::is_set("ota") {
     // Настройки, заданные через `--define`, уже известны и меняют размер `ACTIVE`;
     // заданные в меню спрашиваются ниже, и тогда их цену покажет их собственный пункт.
-    let plan_ota = plan(layout, erase_zero, #{ ota: true, ext_ota: wants_ext, config: wants_config, external: wants_external, graph: false }, LIMITS);
+    let plan_ota = plan(layout, erase_zero, #{ ota: true, ext_ota: wants_ext, config: wants_config, external: wants_external, graph: true }, LIMITS);
     let fits = if wants_ext { plan_ota.ext_ota } else { plan_ota.ota };
     let text_yes = if fits {
         "yes - " + (if wants_ext { "DFU and STATE on external flash" } else { "DFU in chip flash" })
@@ -1528,7 +1526,7 @@ if !variable::is_set("config") {
         values.push("yes");
         texts.push("yes - partition on external W25Q, no chip flash used");
     } else {
-        let plan_cfg = plan(layout, erase_zero, #{ ota: wants_ota, ext_ota: false, config: true, external: false, graph: false }, LIMITS);
+        let plan_cfg = plan(layout, erase_zero, #{ ota: wants_ota, ext_ota: false, config: true, external: false, graph: true }, LIMITS);
         let kind = config_store(layout, true, false, EEPROM_MIN);
         // Флеш чипа, стирающийся в ноль, `sequential-storage` не годится (он
         // считает стёртым 0xFF), а EEPROM его обходит; без неё и без внешней
@@ -1611,7 +1609,7 @@ let instances = if INSTANCES.contains(suffix) { INSTANCES[suffix] } else { #{} }
 // RAM: статическая без транспортов по итоговым OTA, настройкам и графу, и
 // объём региона `RAM`. С ручной раскладкой регион пишет человек — оценки нет
 // (`ram_limit` = `()`), и ничего не помечается.
-let ram_plan = plan(layout, erase_zero, #{ ota: wants_ota, ext_ota: wants_ext_ota, config: wants_config, external: wants_external, graph: wants_graph }, LIMITS);
+let ram_plan = plan(layout, erase_zero, #{ ota: wants_ota, ext_ota: wants_ext_ota, config: wants_config, external: wants_external, graph: true }, LIMITS);
 let ram_base_now = ram_base(RAM_COST, ram_plan);
 // Резерв стека без служб: их выбирают позже, и прибавку `ssh` докладывает итог.
 let stack_now = STACK_RESERVE + if ram_plan.ota { STACK_EXTRA.ota } else { 0 };
@@ -1893,7 +1891,7 @@ iface = primary.kind;
 
 // Итог ответов: по нему считается раскладка. Если выбранное на чип не
 // помещается, память остаётся человеку — как при `--define swap_buffer=...`.
-const WANTS_FINAL = #{ ota: wants_ota, ext_ota: wants_ext_ota, config: wants_config, external: wants_external, graph: wants_graph };
+const WANTS_FINAL = #{ ota: wants_ota, ext_ota: wants_ext_ota, config: wants_config, external: wants_external, graph: true };
 let plan_final = plan(layout, erase_zero, WANTS_FINAL, LIMITS);
 if !variable::is_set("swap_buffer") && ((wants_ota && !plan_final.ota) || (wants_config && !plan_final.config)) {
     variable::set("swap_buffer", layout["swap_buffer"]);
@@ -2043,7 +2041,6 @@ if variable::is_set("swap_buffer") {
     }
     // Раздел приложения здесь задаёт человек — помещается ли в него граф,
     // знает только он; не влезет — скажет линкер.
-    variable::set("graph", "true");
 } else {
     let m = MEMORY_LAYOUT[suffix];
 
@@ -2154,7 +2151,6 @@ if variable::is_set("swap_buffer") {
     // образе: `DFU` при OTA во внутреннем flash или `CONFIG` при настройках
     // во флеше. Внешняя флешь и EEPROM остаются без такого раздела.
     variable::set("flash_test", if (ota && !ext_ota) || (config && store == "flash") { "true" } else { "false" });
-    variable::set("graph", "true");
 
     // База flash одна на оба режима: `__bootloader_*` отсчитываются от неё, а не
     // от ORIGIN(FLASH) конкретного крейта — так их читает embassy-boot. Это
