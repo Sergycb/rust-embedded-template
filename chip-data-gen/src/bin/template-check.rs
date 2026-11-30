@@ -2176,9 +2176,23 @@ fn git_files(repo_root: &Path, filter: &[&str]) -> anyhow::Result<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Case, ChipChecks, doc_paths, lanes, parse_ram_estimate, parse_static_ram,
-        without_actions_expressions,
+        Case, ChipChecks, SECRETS, doc_paths, lanes, parse_ram_estimate, parse_static_ram,
+        repo_root, without_actions_expressions,
     };
+
+    /// Секреты, которые `cargo xtask` кладёт в корень, обязаны быть в `ignore`:
+    /// иначе `cargo generate --path .` унесёт их в проект.
+    #[test]
+    fn secrets_are_ignored_by_cargo_generate() {
+        let manifest = std::fs::read_to_string(repo_root().join("cargo-generate.toml"))
+            .expect("прочитать cargo-generate.toml");
+        for secret in SECRETS {
+            assert!(
+                manifest.contains(&format!("\"{secret}\"")),
+                "{secret} не перечислен в ignore cargo-generate.toml"
+            );
+        }
+    }
 
     /// Путь — из обратных кавычек и цели ссылки, без строки, якоря и точки;
     /// имя типа и шаблон пути — не путь.

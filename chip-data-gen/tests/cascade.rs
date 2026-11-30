@@ -5465,4 +5465,39 @@ fn pinned_versions_agree() {
             (".gitlab-ci.yml", "LYCHEE_VERSION: \""),
         ],
     );
+
+    // Версии общих крейтов записаны в двух манифестах: в корневом — для
+    // host-тестов, в `crates-cross` — для прошивки. Разъедутся — Cargo возьмёт
+    // две несовместимые копии, и типы на границе `ports` перестанут сходиться.
+    let dep_version = |path: &str, name: &str| -> String {
+        let text = read(path);
+        let line = text
+            .lines()
+            .find(|line| {
+                line.trim_start()
+                    .strip_prefix(name)
+                    .is_some_and(|rest| rest.starts_with(' ') || rest.starts_with('='))
+            })
+            .unwrap_or_else(|| panic!("в {path} нет зависимости {name}"));
+        line.split("version = \"")
+            .nth(1)
+            .unwrap_or_else(|| panic!("в {path} у {name} нет `version = \"`"))
+            .chars()
+            .take_while(|c| c.is_ascii_digit() || *c == '.')
+            .collect()
+    };
+    for name in [
+        "embassy-time",
+        "embassy-executor",
+        "embassy-sync",
+        "embedded-storage",
+        "embedded-io-async",
+    ] {
+        let root = dep_version("Cargo.toml", name);
+        let cross = dep_version("crates-cross/Cargo.toml", name);
+        assert_eq!(
+            root, cross,
+            "{name}: версии в корневом и crates-cross/Cargo.toml расходятся"
+        );
+    }
 }
