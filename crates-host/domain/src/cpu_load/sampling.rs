@@ -156,3 +156,43 @@ pub(super) fn snapshot(sleep_ticks: &SleepTicks) -> Sample {
         sleep_ticks: sleep_ticks.load(Ordering::Relaxed),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use core::cell::Cell;
+    use core::sync::atomic::Ordering;
+
+    use embassy_executor::raw::Executor;
+    use embassy_time::{Duration, MockDriver};
+
+    use super::{run, sleep_ticks};
+
+    /// `run` крутит исполнитель и копит проспанные тики; `wait` здесь —
+    /// единственное место, где тест может остановить бесконечный цикл.
+    #[test]
+    #[expect(unsafe_code, reason = "тест проверяет unsafe `run`")]
+    fn run_records_sleep_ticks_and_stops_on_wait_panic() {
+        MockDriver::get().reset();
+        let executor: &'static mut Executor =
+            Box::leak(Box::new(Executor::new(usize::MAX as *mut ())));
+        let calls = Cell::new(0);
+
+        let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            // SAFETY: исполнитель свежий, и `run` — единственный, кто его
+            // поллит: тест спавнит в него ноль задач.
+            unsafe {
+                run(executor, || {
+                    calls.set(calls.get() + 1);
+                    assert!(calls.get() < 2, "остановка из `wait`");
+                    MockDriver::get().advance(Duration::from_millis(1));
+                });
+            }
+        }));
+
+        assert!(stopped.is_err(), "run не остановился по панике в wait");
+        assert!(
+            sleep_ticks().load(Ordering::Relaxed) > 0,
+            "run не записал проспанные тики"
+        );
+    }
+}
