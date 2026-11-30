@@ -460,7 +460,7 @@ pub(crate) fn write_data_dir(dir: &Path, files: &[(String, String)]) -> anyhow::
 }
 
 /// Число как литерал Rust с разделителями разрядов (`131_072`): значение
-/// уходит прямо в `const` crates-cross (`CONFIG_ERASE_SIZE` в `cpu::flash`), а
+/// уходит прямо в `const` crates-cross (`CONFIG_ERASE_SIZE` в `app/src/storage.rs`), а
 /// там `clippy::unreadable_literal` под `-D warnings` не пропускает шесть цифр
 /// подряд. В `[env]` (`STATE_ERASE_SIZE`, `EXT_PAGE_SIZE`) `_` снимает фильтр
 /// Liquid `remove`.

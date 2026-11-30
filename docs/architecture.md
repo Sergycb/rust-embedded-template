@@ -4,8 +4,8 @@
 
 - **`domain`** (`crates-host/domain/`) — вся логика проекта: `no_std`, без
   `embassy-stm32`, проверяется host-тестами (`cargo xtask test host`). Узлы и их
-  задачи тоже здесь, поэтому `domain` зависит от `supervisor` и транзитивно от
-  `embassy-executor`, `embassy-time`, `embassy-sync`; `embassy-stm32` в `domain`
+  задачи тоже здесь, поэтому `domain` зависит напрямую от `supervisor`,
+  `embassy-executor`, `embassy-time` и `embassy-sync`; `embassy-stm32` в `domain`
   нет и быть не может.
 - **`crates-cross/`** — прошивка: `cpu`, `bsp`, `app`{% if ota == "true" %}, `boot`{% endif %},
   `target-tests`. Отдельный workspace: другой target, собственный `Cargo.lock` и
