@@ -110,11 +110,11 @@ pub fn sleep_ticks() -> &'static SleepTicks {
 ///
 /// Обязанности те же, что у `Executor::run`: поллить исполнитель можно только
 /// из единственного места, и это оно.
-pub fn run(executor: &'static embassy_executor::raw::Executor, wait: impl Fn()) -> ! {
+#[expect(unsafe_code, reason = "обоснование — в документации `run`")]
+pub unsafe fn run(executor: &'static embassy_executor::raw::Executor, wait: impl Fn()) -> ! {
     loop {
         // SAFETY: этот цикл — единственный, кто поллит исполнитель; ровно то
         // обещание, которое даёт `Executor::run`.
-        #[expect(unsafe_code, reason = "обоснование — в документации `run`")]
         unsafe {
             executor.poll();
         }

@@ -109,7 +109,15 @@ fn main() -> ! {
     // Плату собирает и узлы спавнит первая задача, `start`, — до неё в цикле
     // ничего не выполняется.
     spawner.spawn(start(spawner).expect("задача start свежая: спавнится один раз"));
-    domain::cpu_load::run(executor, cortex_m::asm::wfe)
+    #[expect(
+        unsafe_code,
+        reason = "единственный поллер исполнителя; см. `domain::cpu_load::run`"
+    )]
+    // SAFETY: `run` поллит исполнитель, и это единственное место в прошивке:
+    // других вызовов `Executor::poll` нет (docs/architecture.md).
+    unsafe {
+        domain::cpu_load::run(executor, cortex_m::asm::wfe)
+    }
 }
 
 /// Первая задача: собирает плату и спавнит узлы.
