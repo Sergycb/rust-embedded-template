@@ -29,6 +29,7 @@ jobs:
   build:
     name: Собрать и подписать
     runs-on: ubuntu-latest
+    if: github.repository != 'Sergycb/rust-embedded-template'
     timeout-minutes: 30
     # Секрет подписи — в окружении `release`, а не в секретах репозитория:
     # там у окружения задаются обязательные ревьюеры и правило «только теги
@@ -153,6 +154,7 @@ jobs:
     name: Выложить
     needs: build
     runs-on: ubuntu-latest
+    if: github.repository != 'Sergycb/rust-embedded-template'
     timeout-minutes: 10
     permissions:
       contents: write
