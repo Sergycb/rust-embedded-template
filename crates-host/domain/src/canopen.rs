@@ -692,7 +692,17 @@ where
         Err(err) => warn!("canopen: сохранённые объекты не прочитаны: {:?}", &err),
     }
     match settings.read(NODE_ID_KEY, &mut scratch).await {
-        Ok(Some(&[raw])) => NodeId::new(raw).ok(),
+        Ok(Some(&[raw])) => {
+            if let Ok(id) = NodeId::new(raw) {
+                Some(id)
+            } else {
+                warn!(
+                    "canopen: сохранённый адрес {} недопустим — беру адрес из входа узла",
+                    raw
+                );
+                None
+            }
+        }
         Ok(_) => None,
         Err(err) => {
             warn!("canopen: сохранённый адрес не прочитан: {:?}", &err);

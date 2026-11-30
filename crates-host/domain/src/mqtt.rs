@@ -31,6 +31,7 @@ mod topics;
 use core::net::SocketAddrV4;
 
 use defmt_or_log::{info, warn};
+use embassy_time::Duration;
 
 pub use self::connection::{AUTH_MAX, Broker, CONNECT_TIMEOUT, Error, RX_BUFFER, TX_BUFFER, Tcp};
 use self::connection::{Env, serve};
@@ -73,6 +74,9 @@ supervisor::supervisor_fragment! {
         task: $crate::mqtt::task;
 }
 
+/// Как часто узел напоминает, что адреса в сети всё ещё нет.
+const CONFIG_WAIT: Duration = Duration::from_secs(5);
+
 /// Узел `MQTT`: подключается к брокеру, ведёт сессию, после её конца
 /// подключается снова — пока жива прошивка; не возвращается.
 ///
@@ -80,8 +84,17 @@ supervisor::supervisor_fragment! {
 pub async fn task(ctx: MqttCtx<'_>) {
     info!("mqtt: узел запущен");
     // Первое подключение — после того, как стек получил адрес
-    // (статический или от DHCP).
-    ctx.stack.wait_config_up().await;
+    // (статический или от DHCP). Ждём с напоминанием: без DHCP адрес может
+    // не появиться никогда, и молчащий узел неотличим от «брокер недоступен».
+    loop {
+        if embassy_time::with_timeout(CONFIG_WAIT, ctx.stack.wait_config_up())
+            .await
+            .is_ok()
+        {
+            break;
+        }
+        warn!("mqtt: адреса в сети нет — жду DHCP");
+    }
     let topics = Topics::new(ctx.prefix, &ctx.info.uid);
     loop {
         // Адрес брокера и одна попытка подключиться к нему; паузу перед ней
