@@ -37,7 +37,22 @@ jobs:
     environment: release
     permissions:
       contents: read
+      actions: read
     steps:
+      # Окружение `release` — единственный барьер: без ревьюеров секрет
+      # подписи доступен любому, кто может запушить тег.
+      - name: Защита окружения release
+        env:
+          GH_TOKEN: {% raw %}${{ secrets.GITHUB_TOKEN }}{% endraw %}
+        run: |
+          rules=$(gh api "repos/$GITHUB_REPOSITORY/environments/release" --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length') || {
+            echo "::error::окружение release не создано или недоступно — нужны права actions: read"
+            exit 1
+          }
+          if [ "$rules" -eq 0 ]; then
+            echo "::error::окружение release без обязательных ревьюеров — Settings → Environments → release"
+            exit 1
+          fi
       # Токен в `.git/config` сборке не нужен: зависимости его не увидят.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (7.0.1)
         with:
