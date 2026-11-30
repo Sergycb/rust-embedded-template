@@ -3,6 +3,13 @@
 //! сокеты, собирает плата (`bsp::ethernet`), и сокеты под них считает она же
 //! (`bsp::ethernet::SOCKETS`).
 {%- if net_services contains "mqtt" %}
+//! Клиент MQTT (`domain::mqtt`, узел `MQTT`): брокер и префикс тем — из
+//! `mqtt.toml`, который разбирает `build.rs`; сокет — на стеке платы.
+//! Темы — `<prefix>/<uid>/…`: `status`, `info`, `telemetry` от платы, `cmd/#`
+//! к ней; подписка — `RetainHandling::Never`, сохранённая команда игнорируется.
+//! Поле телеметрии заводят в `domain::mqtt::write_telemetry` и в контексте
+//! узла; команду — темой-константой, вариантом `Command` и веткой разбора в
+//! `domain::mqtt`, плюс строка ACL на брокере. Темы и ACL — `docs/development.md`.
 
 /// Клиент MQTT (`domain::mqtt`, узел `MQTT`): брокер и префикс тем из
 /// `mqtt.toml`, размер буферов сокета клиента.

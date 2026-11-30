@@ -22,7 +22,7 @@ pub fn setup(sh: &xshell::Shell) -> Result<(), anyhow::Error> {
     // и `test host-target` (если есть пробник) заливают образы перед прогоном.
     install_if_missing(sh, &["probe-rs", "cargo-flash"], "probe-rs-tools")?;
     // Версия закреплена{% if ci == "github" %} — та же, что в ci.yml{% if ota == "true" %} и release.yml{% endif %}{% elsif ci == "gitlab" %} — та же, что `FLIP_LINK_VERSION` в .gitlab-ci.yml{% endif %}: от
-    // линкера зависит раскладка образа (docs/conventions.md, «Тулчейн запинен»).
+    // линкера зависит раскладка образа (docs/development.md).
     install_if_missing(sh, &["flip-link"], "flip-link@0.1.12")?;
     install_if_missing(sh, &["cargo-nextest"], "cargo-nextest")?;
     // Дальше — то, что гоняет CI, чтобы его шаги воспроизводились локально:

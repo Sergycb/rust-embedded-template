@@ -1,6 +1,6 @@
 # Host-тесты — только через nextest (`cargo xtask test host`): он даёт тесту
 # свой процесс, а часы `MockDriver` — одни на процесс, и под `cargo test`
-# тесты с ними нестабильны — docs/conventions.md, «Host-тесты — только через
+# тесты с ними нестабильны — docs/development.md, «Host-тесты — только
 # nextest».
 #
 # Host-тесты `domain`, `adapters-hw` и `adapters-logic` идут над фейками портов и флеша, которые

@@ -79,6 +79,6 @@ __ext_flash_end = {% if ota == "true" and ota_store == "external" and config_sto
 {%- endif %}
 
 /* Сюда пишет panic-persist — по голым адресам, без секции: секция здесь
-   ломает flip-link, см. docs/diagnostics.md. */
+   ломает flip-link, см. docs/hardware.md. */
 _panic_dump_start = ORIGIN(PANIC);
 _panic_dump_end   = ORIGIN(PANIC) + LENGTH(PANIC);

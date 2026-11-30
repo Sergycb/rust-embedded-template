@@ -1,4 +1,24 @@
-#![doc = include_str!("../../../docs/modules/cpu-wdg.md")]
+//! Аппаратный сторож (IWDG) под трейт [`watchdog::HardwareWatchdog`] — звено,
+//! которого нет в `rust-lib`: `TaskWatchdog` мультиплексирует программные
+//! сторожа в один аппаратный, `supervisor` дёргает его из блока `watchdog:`
+//! графа.
+//!
+//! **Точки входа.** `UnarmedBoardWatchdog::new` заряжает регистры в `cpu::init`;
+//! [`Iwdg::arm`] запускает счётчик и отдаёт [`BoardWatchdog`];
+//! [`watchdog::HardwareWatchdog`] реализован только у [`Armed`].
+//! **Инварианты.** Взвод — в прологе `spawn_all`, а не в `Board::new`: в блок
+//! `watchdog:` подставляется только [`Armed`]. `HW_TIMEOUT_US` — параметр типа:
+//! им заряжено железо и объявлен `HARDWARE_TIMEOUT`, по которому
+//! `supervisor_graph!` проверяет `check_every` при компиляции. Цепочку
+//! «таймаут узла + `check_every` < [`HW_TIMEOUT_MIN_US`]» держит `const`-assert
+//! в `app/src/graph.rs`; [`HW_TIMEOUT_MIN_US`] считает быстрый LSI, а не номинал.
+{%- if ota == "true" %}
+//! С bootloader'ом сторож уже запущен им: [`Iwdg::arm`] лишь подтверждает.
+{%- endif %}
+//! Имя блока (`IWDG`, `IWDG1`, `IWDG2`) подставляет генерация — угадывать по
+//! имени чипа нельзя.
+//! **Куда смотреть.** `app/src/graph.rs`, `docs/hardware.md` (сторож, цепочка
+//! таймаутов).
 
 use core::marker::PhantomData;
 
@@ -14,7 +34,7 @@ use watchdog::HardwareWatchdog;
 /// им негде{% endif %}.
 ///
 /// Тринадцать секунд — величина не измеренная, а взятая по цепочке таймаутов
-/// (docs/watchdog.md) с поправкой на LSI: это номинал, а реальный таймаут
+/// (docs/hardware.md) с поправкой на LSI: это номинал, а реальный таймаут
 /// короче — [`HW_TIMEOUT_MIN_US`], у L0/L1 (LSI до 56 кГц при номинале 32)
 /// 7.4 с, и он обязан пережить таймаут узла (7 с) плюс `check_every`.
 /// Правьте цепочку только вместе. Диапазону IWDG значение удовлетворяет на
@@ -40,7 +60,7 @@ use watchdog::HardwareWatchdog;
 {%- if ota == "true" %}
 ///
 /// Той же цифрой взводит сторож release-bootloader (`crates-cross/boot`) —
-/// почему цифра одна на оба, docs/watchdog.md.
+/// почему цифра одна на оба, docs/hardware.md.
 {%- endif %}
 ///
 /// Уменьшать её имеет смысл вместе с ответом на вопрос «через сколько
@@ -192,11 +212,11 @@ impl<T: Instance + 'static, const TIMEOUT_US: u32> Iwdg<T, TIMEOUT_US, Disarmed>
     /// **Отсчёт начинается здесь, а кормить его начнёт только граф задач** —
     /// не раньше первого тика `check_every`. Поэтому вызов — инициализатор
     /// блока `watchdog:` (`app/src/graph.rs`), который исполняет пролог
-    /// `spawn_all`, а не `cpu::init` и не `main` (docs/watchdog.md).
+    /// `spawn_all`, а не `cpu::init` и не `main` (docs/hardware.md).
 {%- if ota == "true" %}
     ///
     /// Исключение — release-сборка с bootloader'ом: там IWDG уже запущен им
-    /// (docs/watchdog.md), вызов лишь подтверждает это. Из таймаута, заданного
+    /// (docs/hardware.md), вызов лишь подтверждает это. Из таймаута, заданного
     /// `UnarmedBoardWatchdog::new`, прескалер действует сразу, значение
     /// перезагрузки — со следующего кормления; цифры у обоих сторожей одни,
     /// поэтому остаток не искажается.
@@ -210,7 +230,7 @@ impl<T: Instance + 'static, const TIMEOUT_US: u32> Iwdg<T, TIMEOUT_US, Disarmed>
     ///
     /// Аппаратный таймаут — даже наименьший, [`HW_TIMEOUT_MIN_US`], — должен
     /// быть **больше** таймаута узла в графе плюс `check_every` (цепочка —
-    /// docs/watchdog.md). Половину этого соотношения —
+    /// docs/hardware.md). Половину этого соотношения —
     /// `check_every` против аппаратного таймаута —
     /// с объявлением [`HardwareWatchdog::HARDWARE_TIMEOUT`] проверяет
     /// компилятор; таймаут узла в эту проверку не входит намеренно, его
@@ -282,7 +302,7 @@ impl<T: Instance + 'static, const TIMEOUT_US: u32> HardwareWatchdog for Iwdg<T, 
 ///
 /// У этого блока бита заморозки нет в `stm32-metapac` (`IWDG2` ядра CM4
 /// двухъядерных H7), и функция пуста: сторож тикает и под отладчиком
-/// (docs/watchdog.md).
+/// (docs/hardware.md).
 {%- endif %}
 ///
 /// Бит живёт до сброса по питанию, а не до системного (на H7 проверено): прошитая следом

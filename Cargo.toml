@@ -30,7 +30,7 @@ license      = "MIT"
 # собирают и проверяют его только ею; заявить меньше значило бы обещать то,
 # чего никто не проверяет. Поле — для того, кто обойдёт тулчейн (`cargo +…`):
 # внятное "requires rustc 1.100" вместо случайной ошибки компиляции. Поднимается
-# вместе с тулчейном — docs/conventions.md, «Тулчейн запинен».
+# вместе с тулчейном — docs/development.md, «Тулчейн запинен».
 rust-version = "1.100"
 
 [workspace.lints.rust]
@@ -141,7 +141,7 @@ supervisor   = { git = "https://github.com/Sergycb/rust-lib.git", rev = "6887070
 embassy-time = { version = "0.5.1" }
 # Тип счётчика тиков сна в `domain::cpu_load::SleepTicks`. Не
 # `core::sync::atomic::AtomicU64`: на Cortex-M0/M0+ его нет вовсе. Про то, чем
-# там эмулируется CAS, — `docs/conventions.md` и
+# там эмулируется CAS, — `docs/development.md` и
 # `[target.thumbv6m-none-eabi]` в `crates-cross/.cargo/config.toml`.
 portable-atomic = { version = "1.15.0" }
 # Только для dev-зависимостей `domain`: хостовый тестовый бинарник линкует

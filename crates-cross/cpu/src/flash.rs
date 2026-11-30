@@ -1,4 +1,32 @@
-#![doc = include_str!("../../../docs/modules/cpu-flash.md")]
+//! Флеш чипа: общий замок над контроллером и сырая ручка, из которой
+//! приложение строит разделы.
+//!
+//! **Точки входа.** `new` забирает `FLASH` и кладёт [`Lock`] в `static`;
+//! [`Flash`] (`Copy`, поле `Board::flash`) несёт замок и ручки разделов;
+//! разделы строит `app::storage` (`app::layout` режет по символам `memory.x`).
+{%- if ota == "true" and ota_store != "external" %}
+//! `ota(...)` — `DFU` и `BOOTLOADER_STATE`; обмен копирует ровно `ACTIVE`.
+{%- endif %}
+{%- if config == "true" and config_store == "flash" %}
+//! `settings(...)` — раздел `CONFIG`: запись за его границы отказывает, а не
+//! стирает чужое.
+{%- endif %}
+//! **Инварианты.** Контроллер флеша на чипе один: объект создаётся ровно один
+//! раз, операции идут под [`Lock`] по одной. `ThreadModeRawMutex` — общее с
+//! прочими замками допущение «один исполнитель». `BlockingPartition::new`
+//! паникует на объёме, не кратном `ERASE_SIZE`; у STM32 объём всегда кратен
+//! самому крупному сектору{% if dfu_bank != "true" %}, и это проверяет `const`-assert
+//! сборки, а не старт на плате{% endif %}.
+{%- if ota == "true" and ota_store != "external" %}
+//! `STATE_ERASE_SIZE` — страница сектора `BOOTLOADER_STATE`: одно число на
+//! приложение и bootloader, равенство странице цельного `Flash` держит
+//! `const`-assert.
+{%- endif %}
+{%- if swap_paged == "true" %}
+//! `SWAP_PAGE_SIZE` — страница обмена `ACTIVE` и `DFU`, крупнее физической;
+//! кратность стиранию флеша проверяет `const`-assert.
+{%- endif %}
+//! **Куда смотреть.** `app::storage`, `app::layout`; `docs/hardware.md`.
 {%- assign flash_cache = "false" %}
 {%- if cache contains "scb_d" or cache contains "icache" or cache contains "dcen" %}
 {%- assign flash_cache = "true" %}
@@ -32,7 +60,7 @@ pub use embassy_stm32::flash::{FLASH_BASE, MAX_ERASE_SIZE, WRITE_SIZE};
 /// странице цельного `Flash`{% if state_paged != "true" %}; у этого чипа она равна странице цельного
 /// `Flash`, и равенство держит `const`-assert ниже{% endif %}. Число — из генерации
 /// (`STATE_ERASE_SIZE` в `[env]`), его же берёт отсюда bootloader
-/// (docs/flash.md, «Страница раздела — {% if erase_page == "true" %}не всегда {% endif %}страница чипа»).
+/// (docs/hardware.md).
 pub const STATE_ERASE_SIZE: usize = match usize::from_str_radix(env!("STATE_ERASE_SIZE"), 10) {
     Ok(size) => size,
     Err(_) => panic!("STATE_ERASE_SIZE в [env] crates-cross/.cargo/config.toml — не число"),
@@ -49,10 +77,9 @@ const _: () = assert!(
 
 /// Страница обмена `ACTIVE` и `DFU` — крупнее физической страницы флеша.
 ///
-/// Крупнее — ради короткого журнала `BOOTLOADER_STATE` (docs/flash.md,
-/// «Страница раздела — не всегда страница чипа»). Флеш под `DFU` —
-/// `ErasePage<_, SWAP_PAGE_SIZE>`; `ACTIVE` с той же страницей собирает
-/// bootloader (отсюда же берёт и число). Число — `page_size` из генерации,
+/// Крупнее — ради короткого журнала `BOOTLOADER_STATE` (docs/hardware.md).
+/// Флеш под `DFU` — `ErasePage<_, SWAP_PAGE_SIZE>`; `ACTIVE` с той же страницей
+/// собирает bootloader (отсюда же берёт и число). Число — `page_size` из генерации,
 /// переменная среды `SWAP_PAGE_SIZE`; кратно оно странице стирания флеша
 /// (проверка ниже).
 pub const SWAP_PAGE_SIZE: usize = match usize::from_str_radix(env!("SWAP_PAGE_SIZE"), 10) {
@@ -111,7 +138,7 @@ pub type ChipFlash = {% if dfu_bank == "true" %}Bank1Flash{% elsif flash_cache =
 ///
 /// `ThreadModeRawMutex` — то же допущение «один исполнитель», что у прочих
 /// замков прошивки: все пользователи работают из задач одного исполнителя;
-/// что менять вместе с ним — docs/flash.md.
+/// что менять вместе с ним — docs/hardware.md.
 pub type Lock = blocking_mutex::Mutex<ThreadModeRawMutex, RefCell<ChipFlash>>;
 {%- if dfu_bank == "true" %}
 

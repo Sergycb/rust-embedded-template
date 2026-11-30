@@ -85,9 +85,10 @@
 
 Наоборот, едут — граница по тому же признаку «конвенции для кода в проекте
 пользователя, а не про сопровождение шаблона»: `AGENTS.md` и `docs/**`
-(рендерятся Liquid'ом, как и остальной шаблон: doc-блоки в `docs/modules/`
-несут собственные `{%- if graph == "true" %}`, поэтому в `exclude` их
-добавлять нельзя — там команды приезжают с настоящим чипом). Так же
+(рендерятся Liquid'ом, как и остальной шаблон: условные разделы
+`docs/hardware.md` и `docs/development.md` несут собственные `{%- if ... %}`,
+поэтому в `exclude` их добавлять нельзя — там команды приезжают с настоящим
+чипом). Так же
 `.github/workflows/audit.yml` и `.github/actions/private-deps/action.yml`: в них
 `${{ ... }}` GitHub Actions, и оба должны оставаться валидным YAML в самом
 репозитории шаблона — Liquid в эти файлы добавлять нельзя.
@@ -286,7 +287,7 @@ GH_TOKEN: {% raw %}${{ secrets.GITHUB_TOKEN }}{% endraw %}
 ### Ссылки на файлы в документах (`check_doc_paths`)
 
 Так же тихо, как workflow выше, рвутся ссылки: файл, который называют доки или комментарий
-(`` `docs/ota.md` ``, `[…](docs/flash.md)`), переехал или генерация убрала его вместе
+(`` `docs/hardware.md` ``, `[…](docs/development.md)`), переехал или генерация убрала его вместе
 с невыбранной частью. `check_doc_paths` в `template-check` сверяет каждый путь от
 `crates-cross/`, `crates-host/`, `docs/` и `.github/` в `.md`, `.rs` и `.toml`
 проекта с тем, что в нём есть; ссылку на файл, который есть не в каждой
@@ -341,7 +342,7 @@ bootloader и `STATE`. Отсюда и второй набор цифр в `MEMO
 каждого бинарника (`domain::ota::Image`, `version::pack_str` из `version` его Cargo.toml). Режима без подписи нет и
 в `domain`. Подпись проверяет bootloader
 (`domain::ota::boot::screen_update`), приложение — только длину, занятость и версию
-(`domain::ota::apply`), см. docs/ota.md.
+(`domain::ota::apply`), см. `docs/hardware.md`.
 
 ### Modbus master (`modbus_master`)
 
@@ -482,7 +483,7 @@ Cargo-фичи `dual-core` у `crates-cross/bsp`/`crates-cross/boot` с обеи
   останавливает — оно стартует в стёртую память, — поэтому проекту остаётся снять бит
   второго ядра (для `-cm7` — `BCM4`, для `-cm4` — `BCM7`) через STM32CubeProgrammer
   (Option bytes → User Configuration): это единоразовая настройка платы, шаблон её не
-  делает и не может (docs/flash.md, «Память второго ядра»).
+  делает и не может (`docs/hardware.md`).
 
 Полноценная symmetric/asymmetric AMP-поддержка — отдельная архитектурная задача, в
 шаблон не входит: второй прошиваемый образ (свои `cpu`/`target`/`chip_feature`) в
@@ -541,7 +542,7 @@ feature is not supported on this dual bank chip»).
 STM32H745/747/755/757 выше). С внутренней OTA там `DFU` в банке 2, раскладка несёт ключ
 `dfu_bank_origin`, хук по нему выставляет `dfu_bank` и считает `__bootloader_dfu_*` от
 начала банка, а `boot`/`cpu` пишут `DFU` через `Bank2Region` (почему не через цельный
-`Flash` — docs/flash.md, «Банки flash»). Ветку проверяет `template-check`
+`Flash` — `docs/hardware.md`). Ветку проверяет `template-check`
 (`stm32h743zg`, `dfu-bank`). Стыкующиеся банки — один непрерывный flash, `DFU` к банку
 2 не привязан. Исключение — `-cm7` двухъядерных H7 любого объёма: первый сектор банка 2
 у них — точка старта CM4, и `DFU` всегда в банке 2 за ним (`H7Core`), с тем же ключом
@@ -573,7 +574,7 @@ STM32H745/747/755/757 выше). С внутренней OTA там `DFU` в б�
 Остальное про сторож — по семейству, таблицей `watchdog_family_table()` в самом хуке
 (переменные `lsi_max_hz`, `dbgmcu_freeze`, `dbgmcu_clock`): верхний предел LSI из
 даташита (им `cpu::wdg::HW_TIMEOUT_MIN_US` поправляет цепочку таймаутов,
-`docs/watchdog.md`), бит заморозки IWDG в `DBGMCU` и такт `DBGMCU` в `RCC` там, где без
+`docs/hardware.md`), бит заморозки IWDG в `DBGMCU` и такт `DBGMCU` в `RCC` там, где без
 него блок не пишется (C0/F0/F3/G0/L0/U0) — «регистр:поле» из
 `stm32-metapac/src/peripherals/dbgmcu_<семейство>.rs` и `rcc_<версия>.rs`. Таблица ручная,
 а не из генератора: версия блока `DBGMCU` в метаданных совпадает с префиксом семейства у
@@ -591,7 +592,7 @@ STM32H745/747/755/757 выше). С внутренней OTA там `DFU` в б�
 Из того же общего файла метаданных, что и имена сторожей, берётся признак `CPU_FREQ_BOOST` (блок `CPU_FREQ_BOOST`,
 переменная `cpu_freq_boost`): блок `PWR` версии `h7rm0468` — 25 чипов
 H723/725/730/733/735. Им `cpu` получает `src/clocks.rs`, остальным хук его удаляет
-(docs/clocks.md). Поэтому кеш хранит не список имён, а `SharedMetadata` — оба факта
+(`docs/hardware.md`). Поэтому кеш хранит не список имён, а `SharedMetadata` — оба факта
 файла разом.
 
 #### Кэши (`CACHE`)
@@ -635,7 +636,7 @@ D2 с `0x30000000`, мимо AXI-SRAM ядра CM7. `DMA_NC` не берётся
 .uninit` не собирается под `flip-link`: проверено сборкой; инвариант «в `memory.x` нет SECTIONS»
 в `memory_layout_invariants_hold_for_every_chip` сделан исключением для этих секций).
 Тест — `every_m7_chip_gets_a_dma_region`. `DCACHE` (U5/H5) и предвыборка намеренно не включаются —
-`docs/clocks.md`, «Кэши».
+`docs/hardware.md`.
 
 #### Ядра без `DWT.CYCCNT` (`core_baseline`)
 
@@ -663,7 +664,7 @@ MemoryRegion { address, size, settings: Some(FlashSettings { erase_size, write_s
 `crates-cross/*/memory.x` этого репозитория).
 
 **Границы, нужные прошивке в рантайме, — символы `memory.x`, а не `[env]`** (правило —
-`docs/flash.md`, «Символы раскладки»). Хук пишет их рядом с регионами: размер
+`docs/hardware.md`). Хук пишет их рядом с регионами: размер
 `ACTIVE` (из `__bootloader_active_*`), границы `CONFIG` (`__config_start`/`__config_end`:
 от `ORIGIN(CONFIG)` во внутреннем флеше, литералами на внешней), конец внешней флеши
 (`__ext_flash_end` = `MAX` по концам разделов), регионы DMA (`__dma_nc_*`, `__bdma_nc_*`)
@@ -758,7 +759,7 @@ WB50 — столбец xG). Все разделы (`ACTIVE`, `DFU`, `CONFIG`, �
 `0x08020000` (192K от конца, как у xG); её стоит сверить с Release Notes копроцессора
 `STM32WB1x`. Со стеком крупнее (`BLE_Stack_full_extended`, `BLE_Mac_802_15_4`, Thread,
 Zigbee) границу проект опускает руками; `SFSA` установленного стека видно в
-STM32CubeProgrammer (Option bytes → Secure) — docs/flash.md, «Память второго ядра».
+STM32CubeProgrammer (Option bytes → Secure) — `docs/hardware.md`.
 Объём WB, которого нет в таблице, роняет генератор паникой: границу нового чипа берут
 из Release Notes, а не угадывают. Тесты — `wb_layout_leaves_the_cpu2_memory_alone` в
 `chip-data-gen/src/layout.rs` и `wb_leaves_sram2_and_the_cpu2_flash_alone` в `cascade.rs`.
@@ -868,7 +869,7 @@ swap_buffer=...`. `PANIC` выводится всегда,
 Третий набор цифр в `MEMORY_LAYOUT` — `compute_external_ota`: внутри
 только bootloader и `ACTIVE`, снаружи `STATE`, `DFU` и место под настройки, всё по
 `ext_align`. Набора «OTA снаружи, настройки во внутреннем флеше» нет: при
-`ext_flash=yes` настройки тоже уезжают на внешнюю флеш. Почему так и какие числа — `docs/flash.md`. Проверки, которые
+`ext_flash=yes` настройки тоже уезжают на внешнюю флеш. Почему так и какие числа — `docs/hardware.md`. Проверки, которые
 `assert_partitions` и `Partition::new` делают на плате, повторяет при генерации
 `assert_external_invariants`.
 
@@ -882,7 +883,7 @@ swap_buffer=...`. `PANIC` выводится всегда,
 (сектор внешней NOR) с подсказкой вписать `max(сектор чипа, стирание драйвера)`;
 `state_erase_size` там пуст, и хук просит вписать `STATE_ERASE_SIZE`.
 
-`cpu/src/external.rs` (и `docs/modules/cpu-external.md`) хук удаляет, если на внешней
+`cpu/src/external.rs` хук удаляет, если на внешней
 флеши ничего не лежит (`external_flash != "true"` — в том числе при `ext_flash=yes` с
 `ota=no config=no`). Стерегут ветку тесты каскада `external_ota_*` и конфигурации
 `template-check` с `ext_flash=yes` (`ota-external*`, `config-external`, `ext-flash-empty` и
@@ -1061,7 +1062,7 @@ F3, L1, U0, U3), у которых своих веток сборки нет. Д
 каталогов, а у каждого `.rs` под `src/` есть `mod` в родительском модуле
 (`check_no_leftovers`: файл, чьё объявление вырезал Liquid, компилятор не видит
 вовсе), и прогоняет в сгенерированном проекте `cargo xtask
-lint`, `test host`, `lint cross`, `build` — то есть ровно то, что обещает docs/testing.md
+lint`, `test host`, `lint cross`, `build` — то есть ровно то, что обещает `docs/development.md`
 пользователю, — плюс `cargo xtask pins` (четырежды: без аргумента, с `RCC`, с
 `I2C1 --snippet` и `--check`) и fmt/clippy/test для `chip-info`; `cargo deny check` обоих
 workspace; сверку оценки RAM хука с фактом сборки («Оценка RAM» выше) и, с OTA,

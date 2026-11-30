@@ -3,9 +3,10 @@
 # .github/workflows/template.yml); поднимать вместе.
 cargo_generate_version = ">=0.26.0"
 # `exclude` — копируется без Liquid-подстановки (файлы с `${{ ... }}` GitHub
-# Actions), `ignore` — не копируется вовсе (MAINTAINING.md, chip-data-gen);
-# каталог — по имени, без глоба `/**`. Почему что куда — MAINTAINING.md,
-# «Что здесь есть, чего нет в проектах пользователей» и «Плейсхолдеры шаблона».
+# Actions), `ignore` — не копируется вовсе (maintenance/, chip-data-gen);
+# каталог — по имени, без глоба `/**`. Почему что куда —
+# maintenance/MAINTAINING.md, «Что здесь есть, чего нет в проектах
+# пользователей» и «Плейсхолдеры шаблона».
 # `fmt` не задан — сгенерированные `.rs` проходят через rustfmt (умолчание с
 # 0.26). Вывод шаблона и без этого обязан быть чистым: `template-check`
 # генерирует с `--no-fmt`, и огрехи Liquid ловит `cargo xtask lint` в проекте.
@@ -39,7 +40,6 @@ ignore = [
 	# одному сочетанию, а остальным ронял бы `cargo fetch --locked` в CI.
 	"Cargo.lock",
 	"crates-host/chip-info/Cargo.lock",
-	"MAINTAINING.md",
 	# CI самого репозитория шаблона. Лежит рядом с `ci.yml`, который в проекты
 	# как раз копируется, поэтому исключается поимённо: `[conditional]` ниже
 	# убирает `.github` целиком и только когда выбран не GitHub.
@@ -70,7 +70,7 @@ ignore = [
 	# Рабочие файлы agent-manager того же образца: воркчаты
 	# клонов репозитория, планы и состояние сессии лежат в `.kilo` и под git их
 	# нет. В воркчатах лежит целый checkout шаблона, поэтому Liquid из
-	# MAINTAINING.md и chip-select.rhai в нём — уже отрендеренный, и cargo-generate
+	# maintenance/MAINTAINING.md и chip-select.rhai в нём — уже отрендеренный, и cargo-generate
 	# спотыкался бы о нём дважды: сначала на файлах воркчата, а после падения
 	# `template-check` не проверял бы шаблон вообще. Перечислены поимённо, а не
 	# каталогом целиком — на месте возможных `.kilo/command` и
@@ -82,10 +82,13 @@ ignore = [
 	# его нет, а в брифах лежат куски Liquid из плана — попади они в копию
 	# шаблона, cargo-generate попытался бы их отрендерить.
 	".superpowers",
-	# Спеки и планы мейнтейнера (docs/superpowers/{specs,plans}): они под git,
-	# но описывают сопровождение шаблона, а не проект, и цитируют Liquid из
-	# файлов cross — та же причина, что у `.superpowers` строкой выше.
-	"docs/superpowers",
+	# Шаблон документов сопровождения: MAINTAINING.md и спеки мейнтейнера
+	# (maintenance/superpowers/{specs,plans}). Они под git, но описывают
+	# сопровождение шаблона, а не проект, и цитируют Liquid из файлов cross —
+	# та же причина, что у `.superpowers` строкой выше.
+	"maintenance",
+	# Артефакт сессии: старые спеки с Liquid-текстом, та же причина, что у `.superpowers`.
+	"interview",
 	# Не наш файл: crashpad-лог, который роняет в корень репозитория редактор.
 	# В git его нет, но `cargo generate --path .` копирует рабочее дерево
 	# целиком, вместе с неотслеживаемым мусором, — и он уезжал в каждый
@@ -108,9 +111,10 @@ ignore = [
 
 [placeholders]
 # chip/chip_feature/cpu/target/swap_buffer здесь не объявлены: их выставляет
-# pre-хук chip-select.rhai — MAINTAINING.md, «Плейсхолдеры шаблона».
+# pre-хук chip-select.rhai — maintenance/MAINTAINING.md, «Плейсхолдеры шаблона».
 # Подпись видна только в меню; `--define`, `default` и Liquid получают `value`.
-# Подписи — ASCII, как и пункты меню хука (MAINTAINING.md, «Вопросы в хуке»).
+# Подписи — ASCII, как и пункты меню хука (maintenance/MAINTAINING.md,
+# «Вопросы в хуке»).
 ci = { type = "string", prompt = "CI provider", choices = [
 	{ value = "github", label = "github - GitHub Actions" },
 	{ value = "gitlab", label = "gitlab - GitLab CI" },
@@ -120,7 +124,7 @@ ci = { type = "string", prompt = "CI provider", choices = [
 # Вопросы про внешнюю флеш, OTA, настройки, граф, транспорты, протокол и
 # сетевые службы здесь НЕ объявлены: их задаёт хук `chip-select.rhai` после
 # выбора чипа, а объявленный здесь `cargo-generate` задал бы сам и ДО него.
-# Порядок, меню и умолчания — MAINTAINING.md, «Вопросы в хуке».
+# Порядок, меню и умолчания — maintenance/MAINTAINING.md, «Вопросы в хуке».
 #
 # Справка по `--define` (режим для скриптов и CI, строгий: опечатка и
 # невозможное для чипа значение — ошибка с объяснением):
@@ -163,7 +167,7 @@ ignore = [".github"]
 ignore = [".gitlab-ci.yml", "renovate.json"]
 
 # crates-cross/boot убирается НЕ здесь, а в chip-select.rhai (`file::delete`):
-# `[conditional]` не видит переменных хука (MAINTAINING.md, «Почему
+# `[conditional]` не видит переменных хука (maintenance/MAINTAINING.md, «Почему
 # `file::delete`, а не `[conditional]` в `cargo-generate.toml`»).
 
 [hooks]

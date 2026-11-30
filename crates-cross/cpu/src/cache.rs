@@ -38,7 +38,7 @@ use embedded_storage::nor_flash::{ErrorType, NorFlash, ReadNorFlash};
 /// сбрасывает: прочитанное до стирания так и читалось бы после, и
 /// `sequential-storage` с `embassy-boot` видели бы стёртое старым (поймано на
 /// NUCLEO-H743 target-тестом `flash_erases_writes_and_reads`). Кэши
-/// включает [`enable`] — docs/clocks.md, «Кэши».
+/// включает [`enable`] — docs/hardware.md.
 pub struct Coherent<F>(F);
 
 // Вручную: у `Flash` из `embassy-stm32` нет `Debug`.

@@ -121,7 +121,7 @@ const H7_D2_SRAM: u64 = 0x3000_0000;
 /// Binaries v1.24.0 (Wireless Coprocessor Binary Table): xG (1M), xY (640K),
 /// xE (512K), xC (256K). Те же столбцы — у WB30/WB35 (тот же кристалл,
 /// RM0434) и WB50 (столбец xG). Стек крупнее (`BLE_Mac_802_15_4`, Thread,
-/// Zigbee) ставится ниже, и тогда границу опускают руками — docs/flash.md.
+/// Zigbee) ставится ниже, и тогда границу опускают руками — docs/hardware.md.
 ///
 /// WB10/WB15 (320K, сектор 2K) в этих Release Notes нет (у них свои
 /// бинарники копроцессора), и граница не сверена с первоисточником: взята с
@@ -173,7 +173,7 @@ pub(crate) struct MemoryLayout {
     /// Стёртая страница читается нулями, а не `0xFF`.
     ///
     /// Берётся из `erase_value` в метаданных, а не выводится по имени чипа —
-    /// эвристика по имени уже ошибалась на STM32WB10CC/WB15CC (docs/flash.md,
+    /// эвристика по имени уже ошибалась на STM32WB10CC/WB15CC (docs/hardware.md,
     /// «Стёртый флеш: 0xFF, но не везде»).
     pub(crate) erase_zero: bool,
     /// Начало второго банка, если между банками разрыв (H743 с 1 MiB и т.п.).
@@ -1556,7 +1556,7 @@ mod tests {
     }
 
     /// Стёртое состояние берётся из метаданных, а не из имени чипа (почему —
-    /// docs/flash.md, «Стёртый флеш: 0xFF, но не везде»).
+    /// docs/hardware.md, «Стёртый флеш: 0xFF, но не везде»).
     #[test]
     fn erase_zero_comes_from_the_metadata() {
         let ordinary = compute_memory_layout("test", &uniform_flash(512 * 1024, 2048, 8))

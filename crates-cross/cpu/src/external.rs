@@ -1,4 +1,20 @@
-#![doc = include_str!("../../../docs/modules/cpu-external.md")]
+//! Внешняя флеш платы — Winbond W25Q на блоке шины, по умолчанию заглушка:
+//! без неё работает всё, кроме того, что на ней лежит.
+//!
+//! **Точки входа.** `new` собирает драйвер и кладёт его в `static`; [`init`]
+//! опознаёт микросхему (JEDEC ID, объём{% if ext_flash_bus != "spi" %}, бит QE{% endif %}) и сверяет с
+//! разделами; `connected` отличает «микросхемы нет» от отказа шины. Наружу —
+//! [`ExtFlash`] (`Copy`, поле `Board`){% if ota == "true" and ota_store == "external" %}; [`EXT_PAGE_SIZE`] —
+//! страница обмена, её обязан делить драйвер (`const`-assert){% endif %}.
+//! **Инварианты.** [`Bus`] — [`StubBus`], пока плата не подставит настоящую
+//! шину: обёртку `w25q` над блоком `ext_flash`. Тогда каждая операция отвечает
+//! [`NotConnected`], а [`init`] пишет об этом строку в лог —
+//! {% if ota == "true" and ota_store == "external" %}образ не принимается{% if config_store == "external" %}, настройки не сохраняются{% endif %}{% else %}настройки не сохраняются{% endif %}.
+//! Не прошедшая `init` или меньшая разделов микросхема даёт [`ExtFlashState::Broken`]:
+//! отказ в любой операции, а не паника. Разделы — под одним [`ExternalMutex`]:
+//! операции разных разделов не перемежаются посреди команды.
+//! **Куда смотреть.** `app::layout::ext_flash_end`, группа `ext_flash` в
+//! `wiring.rs` (`cargo xtask pins`), `docs/hardware.md`.
 
 use core::any::TypeId;
 use core::cell::RefCell;
@@ -40,7 +56,7 @@ const LOST: &str = "{% if ota == "true" and ota_store == "external" %}OTA{% if c
 ///
 /// Плата подставляет сюда {% if ext_flash_bus == "spi" %}`w25q::spi::SpiAdapter` над `SpiDevice` блока `{{ext_flash_block}}`{% else %}свою обёртку
 /// над `embassy_stm32::{% if ext_flash_bus == "quadspi" %}qspi::Qspi{% else %}ospi::Ospi{% endif %}` блока `{{ext_flash_block}}`{% endif %}
-/// (docs/modules/cpu-external.md).
+/// (см. [`Bus`] и группу `ext_flash` в `wiring.rs`).
 #[derive(Debug, Default)]
 pub struct StubBus;
 
@@ -217,8 +233,8 @@ pub fn connected() -> bool {
 pub(crate) fn new(_resources: crate::wiring::ExtFlashResources, sys_hz: u32) -> ExtFlash {
     let core = cortex_m::Peripherals::take().expect("cpu: периферия ядра уже взята");
     // Шина из шаблона — заглушка: `Bus` — псевдоним, значения у него нет.
-    // Плата подставляет свою шину — вместе с этой строкой (рецепт —
-    // docs/modules/cpu-external.md).
+    // Плата подставляет свою шину — вместе с этой строкой (см. `Bus`,
+    // группа `ext_flash` в `wiring.rs`).
     let driver = ExternalFlash::new(StubBus, cortex_m::delay::Delay::new(core.SYST, sys_hz));
     let lock = EXTERNAL.init(blocking_mutex::Mutex::new(RefCell::new(
         ExtFlashState::Ready(driver),

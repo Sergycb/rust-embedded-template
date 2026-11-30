@@ -29,7 +29,7 @@ harness = false
 # Тестовый образ `cargo xtask test host-target`: та же библиотека пакета, свой
 # запуск и свои свойства образа (`src/bin/test-ota.rs`) — версия на
 # единицу больше, себя не подтверждает, и следующий сброс его откатывает
-# (docs/ota.md, «Тесты OTA по протоколу»). Отдельным бинарником: у ELF своё
+# (docs/hardware.md, «Тесты OTA по протоколу»). Отдельным бинарником: у ELF своё
 # имя, и рабочий `app` (`app.bin` из `cargo xtask build`, `cargo flash -p app
 # --bin app`) с ним не спутать. Голый `cargo build` собирает оба; `cargo xtask
 # build` и прошивка — только `--bin app`, `cargo xtask test host-target` —
@@ -47,7 +47,7 @@ bench = false
 embassy-executor = { workspace = true, features = ["defmt"] }
 # Прямо, а не транзитивно: `main` бинарника поднимает `raw::Executor` в
 # `StaticCell` сам, а не макросом `#[embassy_executor::main]` — иначе нечем
-# мерить, сколько тиков исполнитель стоял (docs/modules/app-cpu-load.md).
+# мерить, сколько тиков исполнитель стоял (crates-host/domain/src/cpu_load.rs).
 static_cell = { workspace = true }
 # Прямо, а не транзитивно: тем же временем цикл исполнителя меряет свой сон.
 # Отметка времени у строк лога — здесь, а не в воркспейсе (см.
@@ -61,7 +61,7 @@ cortex-m-rt = { workspace = true }
 # паникёре, ловушка деления и регистры фолта (src/fault.rs).
 cortex-m = { workspace = true }
 # Паникёр по профилю (src/panic.rs) — обе обычные зависимости, выбор делает
-# `#[cfg(debug_assertions)]` (docs/diagnostics.md, «Два паникёра, один на
+# `#[cfg(debug_assertions)]` (docs/hardware.md, «Два паникёра, один на
 # сборку»). `panic-persist` собран с `custom-panic-handler` — своего
 # обработчика у него нет.
 panic-probe = { workspace = true, features = ["print-defmt"] }

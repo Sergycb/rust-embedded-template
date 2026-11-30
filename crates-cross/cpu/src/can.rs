@@ -1,4 +1,15 @@
-#![doc = include_str!("../../../docs/modules/cpu-can.md")]
+//! Шина CAN платы: по подмодулю на транспорт (`cpu::can::<транспорт>`) под
+//! {% if has_canopen == "true" %}узлом CANopen{% else %}протоколом приложения{% endif %}.
+//!
+//! **Точки входа.** `new` собирает `Can` из группы транспорта `wiring.rs`,
+//! `cpu::init` зовёт его и кладёт шину в `Cpu`.
+//! **Инварианты.** `Can` — заглушка: `recv` ждёт вечно, `send` уходит в никуда.
+//! Свой тип над контроллером реализует `ports::CanBus`; порт требует, чтобы
+//! `send` не ждал свободного слота вечно (`LinkError::Lost`) и ошибка шины давала
+//! паузу, а не крутила цикл. Контроллер, чьё включение ждёт линию (bxCAN),
+//! включается при первом обмене, а не в `cpu::init`.
+//! **Куда смотреть.** Подмодуль транспорта здесь же, `cargo xtask pins`;
+//! {% if has_canopen == "true" %}`crates-cross/app/src/{% if graph == "true" %}graph.rs{% else %}tasks/canopen.rs{% endif %}`, `crates-host/canopen`{% else %}`ports::CanBus`{% endif %}.
 {%- assign xs = links | split: "," %}
 {%- for l in xs %}
 {%- assign f = l | split: ":" %}
@@ -16,7 +27,7 @@ pub mod {{ f[4] }} {
     /// Шина `{{ f[2] }}`, которую ещё не подключили, — заглушка до контроллера
     /// чипа. Кадр — тот же тип, что у драйвера `embassy-stm32`, но сам драйвер
     /// `ports::CanBus` не реализует: замена — свой тип над контроллером,
-    /// реализующий порт, и псевдоним на него (`docs/modules/cpu-can.md`).
+    /// реализующий порт, и псевдоним на него (`ports::CanBus`).
     #[derive(Debug, Default)]
     pub struct Can;
 

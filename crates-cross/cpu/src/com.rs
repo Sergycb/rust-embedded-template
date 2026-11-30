@@ -1,4 +1,14 @@
-#![doc = include_str!("../../../docs/modules/cpu-com.md")]
+//! UART платы: поток байтов, по подмодулю на транспорт (`cpu::com::<транспорт>`).
+//!
+//! **Точки входа.** `new` собирает `Serial` из группы транспорта `wiring.rs`;
+//! `cpu::init` зовёт его и кладёт поток полем `Cpu`, оттуда — в `Board`.
+//! **Инварианты.** `Serial` — заглушка: `read` ждёт вечно, запись уходит в
+//! никуда, и приём протокола молчит без ошибки. Замена драйвера — правка в
+//! одном подмодуле: выводы выбирает только он. `BufferedUart` реализует
+//! `embedded_io_async::{Read, Write}` сам, прослойка в `bsp` не нужна.
+//! **Куда смотреть.** Подмодуль транспорта здесь же, `cargo xtask pins <БЛОК>
+//! --snippet`{% if modbus_rtu == "true" %}; граница кадра Modbus RTU —
+//! `crates-host/adapters-logic/src/modbus/rtu.rs` (`FRAME_GAP`){% endif %}.
 {%- assign xs = links | split: "," %}
 {%- for l in xs %}
 {%- assign f = l | split: ":" %}

@@ -7,8 +7,7 @@
 //! `Flash::new` паникует («Embassy is configured as single-bank, but the
 //! hardware is running in dual-bank mode»), а на L4+ стирание молча бьёт
 //! страницы не того размера. [`ensure_single_bank`] переключает режим сама,
-//! один раз на кристалл. Обоснование и порядок прошивки — docs/flash.md,
-//! «Банки flash».
+//! один раз на кристалл. Порядок прошивки — docs/hardware.md.
 //!
 //! Зовут его `cpu::init` и `boot` — каждый первым делом, до `Flash::new`.
 

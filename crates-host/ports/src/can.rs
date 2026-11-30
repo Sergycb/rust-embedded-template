@@ -2,7 +2,8 @@
 //!
 //! Реализует `crates-cross/cpu`: в шаблоне — заглушка `cpu::can::<транспорт>::Can` (кадр —
 //! `embassy_stm32::can::Frame`, он уже реализует `embedded_can::Frame`); свой
-//! тип над контроллером проект ставит по рецепту `docs/modules/cpu-can.md`.
+//! тип над контроллером проект ставит по рецепту
+//! `crates-cross/cpu/src/can.rs`.
 // {%- if has_canopen == "true" %}
 //! Пользуется им узел CANopen `domain::canopen`.
 // {%- endif %}

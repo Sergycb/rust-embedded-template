@@ -1,6 +1,20 @@
-#![doc = include_str!("../../../docs/modules/cpu.md")]
 //! Чип: единственная точка, где поднимается HAL, и [`Cpu`] — всё, что чип
 //! отдаёт плате одним объектом.
+//!
+//! **Точки входа.** [`init`]/[`init_with`] поднимают HAL, включают кэши и
+//! разбирают распиновку (`wiring.rs`, `assign_resources!`); `ports::Cpu::split`
+//! режет [`Cpu`] на рычаги в порядке полей `bsp::Board`: [`CpuInfo`], ручки
+//! флеша (`crate::flash::Flash`, `crate::external::ExtFlash` — `Copy`),
+//! периферию транспортов в порядке `links`, Ethernet, `crate::system::System`,
+//! сторож, затравка сети.
+//! **Инварианты.** `init` зовётся один раз за запуск: второй вызов паникует
+//! внутри `embassy_stm32::init`. `cpu` знает `embassy-stm32`, но не раскладку
+//! памяти: разделы и настройки строит `app`, сырые ручки — `cpu::flash`.
+//! Свои замки крейт заводит на `ThreadModeRawMutex`; `crate::dma_nc` берёт
+//! границы MPU-регионов буферов DMA числами генерации, а не линкерными
+//! символами.
+//! **Куда смотреть.** `docs/architecture.md` (границы крейтов),
+//! `docs/hardware.md` (тактирование, кэши, flash).
 
 use core::marker::PhantomData;
 {%- if bank_switch != "" %}
@@ -265,7 +279,7 @@ pub fn init_with<M: RawMutex>() -> Cpu<M> {
 {%- if has_resources == "true" %}
 
     // Вся остальная периферия разбирается здесь, по группам `wiring.rs`
-    // (docs/resources.md), и каждая группа уходит в конструктор своего
+    // (docs/hardware.md), и каждая группа уходит в конструктор своего
     // модуля. Выводы и DMA-каналы платы добавляются в группы — наружу из
     // `cpu` по-прежнему уходит не периферия, а готовый объект под трейтом.
     let r = split_resources!(p);
@@ -347,8 +361,8 @@ pub fn init_with<M: RawMutex>() -> Cpu<M> {
 // стартуют при сбросе — CM7 с 0x0800_0000, CM4 с 0x0810_0000 (RM0399
 // Table 20). Раскладка `memory.x` место старта второго ядра не занимает, но
 // само ядро это не останавливает: бит второго ядра (BCM4 для CM7, BCM7 для
-// CM4) снимают в option bytes руками — docs/flash.md, «Память второго
-// ядра»; шаблон их не трогает. Полноценная AMP-поддержка — осознанно не
+// CM4) снимают в option bytes руками — docs/hardware.md; шаблон их не
+// трогает. Полноценная AMP-поддержка — осознанно не
 // входит в шаблон.
 /// Поднимает HAL на двухъядерном чипе: выбранное ядро — ведущее.
 pub(crate) fn init_peripherals(config: embassy_stm32::Config) -> embassy_stm32::Peripherals {
@@ -365,7 +379,7 @@ pub(crate) fn init_peripherals(config: embassy_stm32::Config) -> embassy_stm32::
 {%- endif %}
 
 /// Конфиг HAL: умолчания `embassy-stm32`{% if has_net == "true" %}{% if rng_clock != "" and rng_clock != "default" %} и клок блока `RNG` для сетевого
-/// стека, которого они не дают (`docs/modules/cpu-rng.md`){% endif %}{% endif %}.
+/// стека, которого они не дают (`crate::rng`){% endif %}{% endif %}.
 fn config() -> embassy_stm32::Config {
 {%- if has_net != "true" %}
     embassy_stm32::Config::default()

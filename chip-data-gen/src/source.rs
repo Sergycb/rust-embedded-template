@@ -315,7 +315,7 @@ pub(crate) fn probe_rs_version() -> anyhow::Result<String> {
 
 /// Множество идентификаторов чипов, которые знает локально установленный
 /// `probe-rs` (`probe-rs chip list`), например `STM32F407VE` — без суффикса
-/// корпус/темп.диапазон (`Tx`/`Hx`/...), см. обоснование в MAINTAINING.md
+/// корпус/темп.диапазон (`Tx`/`Hx`/...), см. обоснование в maintenance/MAINTAINING.md
 /// («Плейсхолдеры шаблона»).
 pub(crate) fn probe_rs_chip_names() -> anyhow::Result<BTreeSet<String>> {
     let output = Command::new("probe-rs")

@@ -1,4 +1,14 @@
-#![doc = include_str!("../../../docs/modules/cpu-eeprom.md")]
+//! Внутренняя EEPROM чипа как носитель настроек.
+//!
+//! **Точки входа.** [`new`] отдаёт `adapters_hw::eeprom::Eeprom<EepromFlash>`;
+//! [`EepromFlash`] — общий [`crate::flash::Lock`] как `Storage`/`ReadStorage`.
+//! **Инварианты.** EEPROM пишется через тот же контроллер, что и флеш: второй
+//! объект `Flash` не создаётся, доступ идёт под общим замком, байт за байтом.
+//! `ThreadModeRawMutex` — то же допущение «один исполнитель». `sequential-storage`
+//! ждёт `0xFF`, а EEPROM L0/L1 читается нулями — инверсию и страницу даёт
+//! `adapters_hw::eeprom::Eeprom`.
+//! **Куда смотреть.** `app::storage::settings`, `domain::settings`,
+//! `docs/hardware.md`.
 
 use core::cell::RefCell;
 
