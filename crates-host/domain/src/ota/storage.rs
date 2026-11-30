@@ -116,16 +116,16 @@ impl<D: NorFlash, S: NorFlash> Updater<Partitions<D, S>> {
                 "страница стирания DFU не кратна слову записи"
             );
         }
-        let capacity = parts.capacity;
+        let capacity = parts.capacity();
         let page = D::ERASE_SIZE as u64;
         assert!(
             u64::from(capacity).is_multiple_of(page),
             "размер ACTIVE ({capacity}) не кратен странице стирания DFU ({page}) — проверьте memory.x"
         );
         assert!(
-            u64::from(capacity) + page <= parts.dfu.capacity() as u64,
+            u64::from(capacity) + page <= parts.dfu().capacity() as u64,
             "в DFU ({}) не помещается ACTIVE ({capacity}) и запасная страница ({page}) — проверьте memory.x",
-            parts.dfu.capacity()
+            parts.dfu().capacity()
         );
         Self {
             parts,
@@ -170,7 +170,7 @@ impl<D: NorFlash, S: NorFlash> Updater<Partitions<D, S>> {
     /// предстоит исполняться. Нужна до начала приёма: длину образа сообщает
     /// недоверенный канал, и сверить её стоит раньше, чем стирать флеш.
     pub fn capacity(&self) -> u32 {
-        self.parts.capacity
+        self.parts.capacity()
     }
 
     /// Отпечаток раскладки памяти этой прошивки (`ports::layout_fingerprint`
@@ -178,7 +178,7 @@ impl<D: NorFlash, S: NorFlash> Updater<Partitions<D, S>> {
     /// принятого образа. Его считает приложение (`app::layout`), адаптер отдаёт как
     /// получил.
     pub fn layout(&self) -> u32 {
-        self.parts.layout
+        self.parts.layout()
     }
 
     /// В разделе обновления лежит образ, который терять нельзя.
@@ -250,16 +250,16 @@ impl<D: NorFlash, S: NorFlash> Updater<Partitions<D, S>> {
         // образ, в который bootloader откатывается. Ноль отвергается по той же
         // причине: стирать нечего, а следующая запись легла бы в нестёртую
         // память.
-        if len == 0 || len > self.parts.capacity {
+        if len == 0 || len > self.parts.capacity() {
             return Err(UpdaterError::Flash(NorFlashErrorKind::OutOfBounds));
         }
         // `capacity` кратна странице, и за ней помещается запасная — это
         // проверил `new`, поэтому `end` не выходит за раздел.
         let page = self.erase_size();
-        let end = self.parts.capacity + page;
+        let end = self.parts.capacity() + page;
         for from in (0..end).step_by(page as usize) {
             self.parts
-                .dfu
+                .dfu_mut()
                 .erase(from, from + page)
                 .await
                 .map_err(|error| UpdaterError::Flash(error.kind()))?;
@@ -289,7 +289,7 @@ impl<D: NorFlash, S: NorFlash> Updater<Partitions<D, S>> {
             return Err(UpdaterError::BadState);
         }
         self.parts
-            .dfu
+            .dfu_mut()
             .write(offset, data)
             .await
             .map_err(|error| UpdaterError::Flash(error.kind()))
@@ -343,16 +343,14 @@ impl<D: NorFlash, S: NorFlash> Updater<Partitions<D, S>> {
     /// полем нельзя — структура вышла бы самоссылающейся. Собирается он
     /// дёшево (две ссылки и срез), так что каждая операция делает себе свой.
     fn updater(&mut self) -> FirmwareUpdater<'_, &mut D, &mut S> {
-        let config = FirmwareUpdaterConfig {
-            dfu: &mut self.parts.dfu,
-            state: &mut self.parts.state,
-        };
+        let (dfu, state) = self.parts.split_mut();
+        let config = FirmwareUpdaterConfig { dfu, state };
         FirmwareUpdater::new(config, &mut self.aligned.0[..S::WRITE_SIZE])
     }
 
     /// Состояние bootloader'а над разделом `STATE` (см. `mark_updated`).
     fn state(&mut self) -> FirmwareState<'_, &mut S> {
-        FirmwareState::new(&mut self.parts.state, &mut self.aligned.0[..S::WRITE_SIZE])
+        FirmwareState::new(self.parts.state_mut(), &mut self.aligned.0[..S::WRITE_SIZE])
     }
 }
 
@@ -387,12 +385,7 @@ mod tests {
 
     /// Адаптер над `dfu` и `state` с самым длинным образом `capacity`.
     fn mem(dfu: Dfu, state: State, capacity: u32) -> Mem {
-        Updater::new(Partitions {
-            dfu,
-            state,
-            capacity,
-            layout: LAYOUT,
-        })
+        Updater::new(Partitions::new(dfu, state, capacity, LAYOUT))
     }
 
     fn updater() -> Mem {
@@ -419,10 +412,7 @@ mod tests {
         let len = u32::try_from(image.len()).expect("образ короткий");
         let digest = salty::Sha512::new().updated(&image).finalize();
         let keys = salty::Keypair::from(&SEED);
-        let record = PendingImage {
-            len,
-            signature: keys.sign(&digest).to_bytes(),
-        };
+        let record = PendingImage::new(len, keys.sign(&digest).to_bytes());
         let mut u = mem(Dfu::filled(0x00), State::erased(), 768);
         u.prepare(len).await.expect("подготовка");
         let mut padded = image.clone();
@@ -431,12 +421,8 @@ mod tests {
         u.write(768, &record.to_bytes()).await.expect("запись");
         u.mark_updated().await.expect("запросить обмен");
 
-        let screening = screen_update(
-            &mut u.parts.dfu,
-            &mut u.parts.state,
-            768,
-            &keys.public.to_bytes(),
-        );
+        let (dfu, state) = u.parts.split_mut();
+        let screening = screen_update(dfu, state, 768, &keys.public.to_bytes());
 
         assert_eq!(screening.expect("проверка"), Screening::Approved);
     }
@@ -485,7 +471,7 @@ mod tests {
         u.prepare(8).await.expect("стереть раздел");
 
         assert!(
-            u.parts.dfu.mem.iter().all(|b| *b == 0xFF),
+            u.parts.dfu().mem.iter().all(|b| *b == 0xFF),
             "весь DFU стёрт, а не только страница под образ"
         );
     }
@@ -502,7 +488,7 @@ mod tests {
                 "{len}"
             );
             assert!(
-                u.parts.dfu.mem.iter().all(|b| *b == 0x00),
+                u.parts.dfu().mem.iter().all(|b| *b == 0x00),
                 "раздел не должен быть стёрт"
             );
         }
@@ -571,12 +557,12 @@ mod tests {
     /// отдавать вместо него что-то своё.
     #[test]
     fn reports_the_layout_from_its_partitions() {
-        let u: Mem = Updater::new(Partitions {
-            dfu: Dfu::erased(),
-            state: State::erased(),
-            capacity: 768,
-            layout: 0x1234_5678,
-        });
+        let u: Mem = Updater::new(Partitions::new(
+            Dfu::erased(),
+            State::erased(),
+            768,
+            0x1234_5678,
+        ));
         assert_eq!(u.layout(), 0x1234_5678);
     }
 }

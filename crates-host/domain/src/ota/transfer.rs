@@ -889,10 +889,7 @@ pub async fn apply<D: NorFlash, S: NorFlash>(
         return Err(UpdateError::Rollback { current, incoming });
     }
 
-    let record = PendingImage {
-        len,
-        signature: *signature,
-    };
+    let record = PendingImage::new(len, *signature);
     flash.write(capacity, &record.to_bytes()).await?;
     flash.mark_updated().await?;
     Ok(())

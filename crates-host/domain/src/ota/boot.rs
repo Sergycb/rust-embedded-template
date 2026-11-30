@@ -145,7 +145,7 @@ fn check_pending<DFU: embedded_storage::nor_flash::NorFlash>(
     let Some(pending) = PendingImage::from_bytes(&record) else {
         return Ok(Err(ScreenFailure::NoRecord));
     };
-    if pending.len == 0 || pending.len > capacity {
+    if pending.is_empty() || pending.len() > capacity {
         return Ok(Err(ScreenFailure::Length));
     }
     if public_key.iter().all(|byte| *byte == 0) {
@@ -155,8 +155,8 @@ fn check_pending<DFU: embedded_storage::nor_flash::NorFlash>(
     let mut digest = salty::Sha512::new();
     let mut chunk = [0; CHUNK as usize];
     let mut offset = 0;
-    while offset < pending.len {
-        let len = CHUNK.min(pending.len - offset);
+    while offset < pending.len() {
+        let len = CHUNK.min(pending.len() - offset);
         let bytes = &mut chunk[..len as usize];
         dfu.read(offset, bytes)?;
         digest.update(bytes);
@@ -167,7 +167,7 @@ fn check_pending<DFU: embedded_storage::nor_flash::NorFlash>(
     let Ok(key) = salty::PublicKey::try_from(public_key) else {
         return Ok(Err(ScreenFailure::Signature));
     };
-    let signature = salty::Signature::from(&pending.signature);
+    let signature = salty::Signature::from(&pending.signature());
     if key.verify(&message, &signature).is_ok() {
         Ok(Ok(()))
     } else {
@@ -366,13 +366,7 @@ mod tests {
         #[test]
         fn a_correctly_signed_image_is_approved_and_the_swap_stays_requested() {
             let image = image();
-            let (mut dfu, mut state) = pending(
-                &image,
-                PendingImage {
-                    len: 600,
-                    signature: sign(&image),
-                },
-            );
+            let (mut dfu, mut state) = pending(&image, PendingImage::new(600, sign(&image)));
 
             let screening = screen_update(&mut dfu, &mut state, CAPACITY, &public_key());
 
@@ -411,7 +405,7 @@ mod tests {
                 ),
             ];
             for (bytes, len, signature, key, expected) in cases {
-                let (mut dfu, mut state) = pending(&bytes, PendingImage { len, signature });
+                let (mut dfu, mut state) = pending(&bytes, PendingImage::new(len, signature));
 
                 let screening = screen_update(&mut dfu, &mut state, CAPACITY, &key);
 
@@ -448,13 +442,7 @@ mod tests {
         #[test]
         fn an_interrupted_swap_is_left_alone() {
             let image = image();
-            let (dfu, mut state) = pending(
-                &image,
-                PendingImage {
-                    len: 600,
-                    signature: sign(&image),
-                },
-            );
+            let (dfu, mut state) = pending(&image, PendingImage::new(600, sign(&image)));
             let mut active = MemFlash::<768, 8, 256>::filled(0x11);
             // Первая страница уже обменена и отмечена в журнале (50 операций с
             // запасом хватает), дальше `DFU` отказывает.
@@ -479,13 +467,7 @@ mod tests {
 
         fn torn(from: u32) -> (Dfu, Torn) {
             let image = image();
-            let (dfu, state) = pending(
-                &image,
-                PendingImage {
-                    len: 600,
-                    signature: sign(&image),
-                },
-            );
+            let (dfu, state) = pending(&image, PendingImage::new(600, sign(&image)));
             (dfu, Torn { flash: state, from })
         }
 
@@ -557,13 +539,7 @@ mod tests {
         #[test]
         fn after_the_swap_the_pending_revert_is_left_alone() {
             let image = image();
-            let (mut dfu, mut state) = pending(
-                &image,
-                PendingImage {
-                    len: 600,
-                    signature: sign(&image),
-                },
-            );
+            let (mut dfu, mut state) = pending(&image, PendingImage::new(600, sign(&image)));
             assert_eq!(
                 screen_update(&mut dfu, &mut state, CAPACITY, &public_key()).expect("проверка"),
                 Screening::Approved

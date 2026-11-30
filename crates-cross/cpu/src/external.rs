@@ -196,6 +196,10 @@ pub type ExternalMutex = blocking_mutex::Mutex<ThreadModeRawMutex, RefCell<ExtFl
 #[derive(Clone, Copy)]
 pub struct ExtFlash {
     /// Замок и состояние драйвера.
+    ///
+    /// Открыт только конструкторам разделов: стирание через него мимо
+    /// `BlockingPartition` обходит проверки границ.
+    #[doc(hidden)]
     pub lock: &'static ExternalMutex,
 }
 

@@ -527,24 +527,24 @@ mod fake {
     impl<const W: usize> FakeFlash<W> {
         /// Содержимое раздела `DFU`.
         pub(super) fn memory(&mut self) -> &mut Vec<u8> {
-            &mut self.partitions().dfu.flash.mem
+            &mut self.partitions().dfu_mut().flash.mem
         }
 
         /// Удачные записи в `DFU`: смещение и длина.
         pub(super) fn writes(&mut self) -> &[(u32, usize)] {
-            &self.partitions().dfu.writes
+            &self.partitions().dfu_mut().writes
         }
 
         /// Готовили ли раздел — стирали ли `DFU`.
         pub(super) fn prepared(&mut self) -> bool {
-            self.partitions().dfu.erases > 0
+            self.partitions().dfu_mut().erases > 0
         }
 
         /// Сколько раз готовили раздел: `prepare` стирает `capacity` и
         /// запасную страницу — по стиранию на страницу.
         pub(super) fn prepares(&mut self) -> usize {
             let pages = self.capacity() as usize / PAGE + 1;
-            self.partitions().dfu.erases / pages
+            self.partitions().dfu_mut().erases / pages
         }
 
         /// Запись для bootloader'а за `capacity`: подпись и длина.
@@ -553,41 +553,41 @@ mod fake {
             let bytes: [u8; PendingImage::LEN] = self.memory()[at..at + PendingImage::LEN]
                 .try_into()
                 .expect("за capacity есть место под запись");
-            PendingImage::from_bytes(&bytes).map(|record| (record.signature, record.len))
+            PendingImage::from_bytes(&bytes).map(|record| (record.signature(), record.len()))
         }
 
         /// Помечен ли обмен разделов (`mark_updated`).
         pub(super) fn swap_requested(&mut self) -> bool {
-            self.partitions().state.flash.mem[..8] == [SWAP_MAGIC; 8]
+            self.partitions().state_mut().flash.mem[..8] == [SWAP_MAGIC; 8]
         }
 
         /// Сколько раз помечали обмен (запись магии `Swap` прошла).
         pub(super) fn magics_swap(&mut self) -> usize {
-            let magics = &self.partitions().state.magics;
+            let magics = &self.partitions().state_mut().magics;
             magics.iter().filter(|m| **m == (SWAP_MAGIC, true)).count()
         }
 
         /// Сколько раз образ подтвердили (запись магии `Boot` прошла).
         pub(super) fn booted(&mut self) -> usize {
-            let magics = &self.partitions().state.magics;
+            let magics = &self.partitions().state_mut().magics;
             magics.iter().filter(|m| **m == (BOOT_MAGIC, true)).count()
         }
 
         /// Сколько раз пытались подтвердить образ — удачно или нет.
         pub(super) fn confirm_attempts(&mut self) -> usize {
-            let magics = &self.partitions().state.magics;
+            let magics = &self.partitions().state_mut().magics;
             magics.iter().filter(|(m, _)| *m == BOOT_MAGIC).count()
         }
 
         /// В `STATE` — образ, ждущий обмена: раздел занят.
         pub(super) fn set_busy(&mut self) {
-            self.partitions().state.flash.mem[..8].fill(SWAP_MAGIC);
+            self.partitions().state_mut().flash.mem[..8].fill(SWAP_MAGIC);
         }
 
         /// Подтверждение образа отказывает (`refuse`) или снова проходит:
         /// запись магии `Boot` не проходит после стирания `STATE`.
         pub(super) fn refuse_confirm(&mut self, refuse: bool) {
-            let magics = &mut self.partitions().state.refuse_magic;
+            let magics = &mut self.partitions().state_mut().refuse_magic;
             magics.retain(|m| *m != BOOT_MAGIC);
             if refuse {
                 magics.push(BOOT_MAGIC);
@@ -597,17 +597,17 @@ mod fake {
         /// Стирание `STATE` отказывает: подтверждение и пометка обмена не
         /// трогают раздел — образ, ждущий обмена, так и остаётся.
         pub(super) fn refuse_state_erase(&mut self) {
-            self.partitions().state.refuse_erase = true;
+            self.partitions().state_mut().refuse_erase = true;
         }
 
         /// Пометка обмена отказывает: запись магии `Swap` не проходит.
         pub(super) fn refuse_swap(&mut self) {
-            self.partitions().state.refuse_magic.push(SWAP_MAGIC);
+            self.partitions().state_mut().refuse_magic.push(SWAP_MAGIC);
         }
 
         /// Запись в `DFU` отказывает с `offset` и дальше.
         pub(super) fn refuse_writes_from(&mut self, offset: u32) {
-            self.partitions().dfu.refuse_from = Some(offset);
+            self.partitions().dfu_mut().refuse_from = Some(offset);
         }
 
         /// Запись для bootloader'а (за `capacity`) отказывает.
@@ -618,19 +618,19 @@ mod fake {
 
         /// Стирание `STATE` — то, чем подтверждается образ, — длится `takes`.
         pub(super) fn confirm_takes(&mut self, takes: Duration) {
-            self.partitions().state.erase_takes = Some(takes);
+            self.partitions().state_mut().erase_takes = Some(takes);
         }
     }
 
     /// Адаптер над чистыми разделами со словом `W` и самым длинным образом
     /// `capacity` (кратно 128 и не больше 1024).
     pub(super) fn flash_with_word<const W: usize>(capacity: u32) -> FakeFlash<W> {
-        Updater::new(Partitions {
-            dfu: Probe::new(MemFlash::erased()),
-            state: Probe::new(MemFlash::erased()),
+        Updater::new(Partitions::new(
+            Probe::new(MemFlash::erased()),
+            Probe::new(MemFlash::erased()),
             capacity,
-            layout: LAYOUT,
-        })
+            LAYOUT,
+        ))
     }
 
     /// То же со словом 8.

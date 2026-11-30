@@ -50,17 +50,71 @@ pub const MAX_WRITE_SIZE: usize = 32;
 /// не зависит.
 #[derive(Debug)]
 pub struct Partitions<D, S> {
-    /// Раздел `DFU`.
-    pub dfu: D,
-    /// Раздел `BOOTLOADER_STATE`.
-    pub state: S,
+    dfu: D,
+    state: S,
+    capacity: u32,
+    layout: u32,
+}
+
+impl<D, S> Partitions<D, S> {
+    /// Собирает разделы: `dfu`, `state`, длину самого длинного образа
+    /// (`capacity`, размер `ACTIVE`) и отпечаток раскладки (`layout`).
+    ///
+    /// Поля закрыты: разделы и их границы приходят из `memory.x` одной
+    /// генерацией, и собирать их по частям в другом месте незачем.
+    #[must_use]
+    pub fn new(dfu: D, state: S, capacity: u32, layout: u32) -> Self {
+        Self {
+            dfu,
+            state,
+            capacity,
+            layout,
+        }
+    }
+
+    /// Раздел `DFU` — только чтение.
+    #[must_use]
+    pub fn dfu(&self) -> &D {
+        &self.dfu
+    }
+
+    /// Раздел `DFU` — для записи.
+    pub fn dfu_mut(&mut self) -> &mut D {
+        &mut self.dfu
+    }
+
+    /// Раздел `BOOTLOADER_STATE` — только чтение.
+    #[must_use]
+    pub fn state(&self) -> &S {
+        &self.state
+    }
+
+    /// Раздел `BOOTLOADER_STATE` — для записи.
+    pub fn state_mut(&mut self) -> &mut S {
+        &mut self.state
+    }
+
+    /// Оба раздела сразу: апдейтеру нужны `&mut` на `DFU` и `STATE` в одной
+    /// конфигурации, а по отдельности заимствование не видит, что это разные
+    /// поля.
+    pub fn split_mut(&mut self) -> (&mut D, &mut S) {
+        (&mut self.dfu, &mut self.state)
+    }
+
     /// Самый длинный принимаемый образ — размер `ACTIVE`, а не `DFU`: у схемы
     /// с обменом приёмник по построению больше активного, и образ, влезший
     /// в приёмник, может не поместиться туда, где ему предстоит исполняться.
-    pub capacity: u32,
+    #[must_use]
+    pub fn capacity(&self) -> u32 {
+        self.capacity
+    }
+
     /// Отпечаток раскладки, под которую собрана эта прошивка
     /// ([`layout_fingerprint`]).
-    pub layout: u32,
+    #[must_use]
+    pub fn layout(&self) -> u32 {
+        self.layout
+    }
 }
 
 /// Что приложение оставляет bootloader'у о принятом подписанном образе: длину
@@ -77,11 +131,8 @@ pub struct Partitions<D, S> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct PendingImage {
-    /// Длина образа в байтах — сколько начальных байт раздела покрывает
-    /// подпись.
-    pub len: u32,
-    /// Подпись ed25519 над SHA-512 образа — так её ставит `cargo xtask build`.
-    pub signature: [u8; 64],
+    len: u32,
+    signature: [u8; 64],
 }
 
 impl PendingImage {
@@ -89,6 +140,34 @@ impl PendingImage {
     /// — 80 байт, дополненные до 96: запись идёт одним куском, и на любом
     /// STM32 она обязана быть кратна слову (до 32 байт у H7).
     pub const LEN: usize = 96;
+
+    /// Запись о принятом образе: длина и подпись.
+    ///
+    /// Длину с вместимостью сверяет [`Updater::apply`](crate::Partitions) —
+    /// сама запись `capacity` не знает.
+    #[must_use]
+    pub fn new(len: u32, signature: [u8; 64]) -> Self {
+        Self { len, signature }
+    }
+
+    /// Длина образа в байтах — сколько начальных байт раздела покрывает
+    /// подпись.
+    #[must_use]
+    pub fn len(&self) -> u32 {
+        self.len
+    }
+
+    /// Запись без образа — нулевая длина.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    /// Подпись ed25519 над SHA-512 образа — так её ставит `cargo xtask build`.
+    #[must_use]
+    pub fn signature(&self) -> [u8; 64] {
+        self.signature
+    }
 
     /// Магия записи — отличает её от стёртой страницы и от остатков чужих
     /// данных.
@@ -179,10 +258,7 @@ mod tests {
 
     #[test]
     fn pending_image_round_trips() {
-        let image = PendingImage {
-            len: 0x0001_2345,
-            signature: [0xA5; 64],
-        };
+        let image = PendingImage::new(0x0001_2345, [0xA5; 64]);
         let bytes = image.to_bytes();
         assert_eq!(bytes.len(), PendingImage::LEN);
         assert_eq!(PendingImage::from_bytes(&bytes), Some(image));
@@ -190,11 +266,7 @@ mod tests {
 
     #[test]
     fn foreign_magic_and_erased_flash_are_not_a_record() {
-        let mut bytes = PendingImage {
-            len: 1,
-            signature: [7; 64],
-        }
-        .to_bytes();
+        let mut bytes = PendingImage::new(1, [7; 64]).to_bytes();
         bytes[0] ^= 1;
         assert_eq!(PendingImage::from_bytes(&bytes), None, "чужая магия");
         assert_eq!(

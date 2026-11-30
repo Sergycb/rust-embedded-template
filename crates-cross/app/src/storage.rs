@@ -287,12 +287,12 @@ pub fn ota(
 {%- endif %}
     let (dfu_start, dfu_len) = crate::layout::dfu();
     let (state_start, state_len) = crate::layout::state();
-    Ota {
-        dfu: Partition::new(dfu, dfu_start, dfu_len),
-        state: Partition::new(state, state_start, state_len),
-        capacity: crate::layout::active_len(),
-        layout: crate::layout::fingerprint(),
-    }
+    Ota::new(
+        Partition::new(dfu, dfu_start, dfu_len),
+        Partition::new(state, state_start, state_len),
+        crate::layout::active_len(),
+        crate::layout::fingerprint(),
+    )
 }
 {%- endif %}
 {%- if need_registry == "true" %}

@@ -153,9 +153,14 @@ pub type BankMutex = blocking_mutex::Mutex<ThreadModeRawMutex, RefCell<Bank2Flas
 #[derive(Clone, Copy)]
 pub struct Flash {
     /// Общий флеш чипа.
+    ///
+    /// Замок открыт только конструкторам разделов (`app::storage`, `boot`):
+    /// стирание через него мимо `BlockingPartition` обходит проверки границ.
+    #[doc(hidden)]
     pub lock: &'static Lock,
 {%- if dfu_bank == "true" %}
-    /// Банк 2 — под `DFU`.
+    /// Банк 2 — под `DFU`. Только конструктору раздела, см. [`Flash::lock`].
+    #[doc(hidden)]
     pub bank2: &'static BankMutex,
 {%- endif %}
 }
