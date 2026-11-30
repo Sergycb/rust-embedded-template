@@ -60,9 +60,7 @@ use std::{
 };
 
 use anyhow::{Context, bail};
-use chip_data_gen::source::{
-    HW_DRIVERS_GITHUB, HW_DRIVERS_GITLAB, RUST_LIB, RUST_LIB_GITLAB, repo_root,
-};
+use chip_data_gen::source::{HW_DRIVERS_GITHUB, RUST_LIB, repo_root};
 
 /// Сколько конфигураций собирается одновременно. Сборка цепочки проектных
 /// крейтов (`ports` → `domain`/`adapters-logic` → `app`) ядра почти не загружает, поэтому
@@ -598,7 +596,11 @@ fn default_cases() -> Vec<Case> {
         // CPU2 вычтены из раскладки) и CM7 двухъядерного H7 (`IWDG1`, банк 2
         // под стартом CM4 не трогается).
         Case::new("stm32f103c8"),
-        Case::new("stm32c011f4"),
+        // C0: 16 KiB flash — граф туда не влезает иначе, нужна ручная
+        // раскладка; `memory.x` заполняет человек, поэтому только рендер.
+        Case::new("stm32c011f4")
+            .variant("manual-layout", &["swap_buffer=4"])
+            .render_only(),
         Case::new("stm32u585ai"),
         Case::new("stm32h563zi"),
         Case::new("stm32h745zi-cm7"),
@@ -917,9 +919,9 @@ fn check_one(
     for define in case.defines.iter().chain(&options.defines) {
         command.arg("--define").arg(define);
     }
-    // Умолчания адресов git-зависимостей — по `ci`/`library_source`; свой
+    // Адреса git-зависимостей для проверки — из `repo_defaults`; свой
     // `--define` с тем же ключом их заменяет.
-    let repos = repo_urls(&case.defines, &options.defines, &options.ci);
+    let repos = repo_urls(&case.defines, &options.defines);
     for (key, url) in &repos {
         let define = format!("{key}={url}");
         if !case
@@ -1319,36 +1321,17 @@ fn check_ci_mentions(
     )
 }
 
-/// Адреса git-зависимостей для генерации: те же умолчания, что у хука по
-/// `ci`/`library_source`, чтобы `--ci gitlab` проверял GitLab-зеркало, а не
-/// GitHub. `--define rust_lib=…`/`hw_drivers=…` всё равно сильнее.
-fn repo_defaults(ci: &str, library_source: &str) -> [(&'static str, &'static str); 2] {
-    let source = if library_source.is_empty() {
-        if ci == "gitlab" { "gitlab" } else { "github" }
-    } else {
-        library_source
-    };
-    if source == "gitlab" {
-        [
-            ("rust_lib", RUST_LIB_GITLAB),
-            ("hw_drivers", HW_DRIVERS_GITLAB),
-        ]
-    } else {
-        [("rust_lib", RUST_LIB), ("hw_drivers", HW_DRIVERS_GITHUB)]
-    }
+/// Адреса git-зависимостей, с которыми `template-check` генерирует проекты:
+/// репозитории мейнтейнера, потому что у хука умолчания нет и без терминала
+/// адрес не спросить. `--define rust_lib=…`/`hw_drivers=…` конфигурации сильнее.
+fn repo_defaults() -> [(&'static str, &'static str); 2] {
+    [("rust_lib", RUST_LIB), ("hw_drivers", HW_DRIVERS_GITHUB)]
 }
 
 /// Адрес каждой git-зависимости, с которым идёт генерация: последний
-/// `--define` конфигурации или общий, иначе — умолчание по `ci`/`library_source`
-/// ([`repo_defaults`]).
-fn repo_urls(case: &[String], common: &[String], ci: &str) -> Vec<(&'static str, String)> {
-    let library_source = case
-        .iter()
-        .chain(common)
-        .filter_map(|d| d.strip_prefix("library_source="))
-        .next_back()
-        .unwrap_or("");
-    repo_defaults(ci, library_source)
+/// `--define` конфигурации или общий, иначе — умолчание ([`repo_defaults`]).
+fn repo_urls(case: &[String], common: &[String]) -> Vec<(&'static str, String)> {
+    repo_defaults()
         .iter()
         .map(|&(key, url)| {
             let prefix = format!("{key}=");

@@ -17,10 +17,7 @@ use std::{
 
 use chip_data_gen::{
     emit::source_stamp_versions,
-    source::{
-        HW_DRIVERS_GITHUB, HW_DRIVERS_GITLAB, RUST_LIB, RUST_LIB_GITLAB, declared_embassy_version,
-        repo_root, resolved_metapac_version,
-    },
+    source::{declared_embassy_version, repo_root, resolved_metapac_version},
 };
 use rhai::{
     AST, Array, Dynamic, Engine, EvalAltResult, Module, Scope,
@@ -145,62 +142,33 @@ fn rust_lib_rev_default_matches_the_root_manifest() {
     }
 }
 
-/// Базы адресов в хуке и в генераторе совпадают: `library_url` собирает
-/// полный адрес из базы, а `source.rs` хранит готовые — разъедутся, и
-/// `template-check` будет собирать не то, что получит проект.
+/// Адрес библиотеки не зашит в хук: его вводит пользователь. Готовый адрес
+/// в хуке — регрессия: пользователь получит чужой репозиторий вместо своего.
 #[test]
-fn library_urls_match_the_generator() {
+fn the_hook_has_no_baked_in_library_url() {
     let script = read_script();
-    for base in [
-        "\"https://github.com/Sergycb/\" + repo",
-        "\"https://example.invalid/lib/\" + repo",
-    ] {
-        assert!(script.contains(base), "в хуке нет {base}");
+    for needle in ["https://github.com/Sergycb/", "https://git."] {
+        assert!(!script.contains(needle), "в хуке остался {needle}");
     }
-    assert!(RUST_LIB.starts_with("https://github.com/Sergycb/"));
-    assert!(RUST_LIB_GITLAB.starts_with("https://example.invalid/lib/"));
-    assert!(HW_DRIVERS_GITHUB.starts_with("https://github.com/Sergycb/"));
-    assert!(HW_DRIVERS_GITLAB.starts_with("https://example.invalid/lib/"));
 }
 
-/// Источник git-зависимостей следует за CI: github — github.com/Sergycb,
-/// gitlab — example.invalid/lib. Без CI (`ci=none`) — вопрос, умолчание github;
-/// `--define library_source=…` и прямой `--define rust_lib=…` переопределяют.
+/// `ci` больше не выбирает адрес библиотеки: при github, gitlab и none адрес
+/// один — тот, что ввёл пользователь (в тесте — заглушка мока промпта).
 #[test]
-fn dependency_urls_follow_the_ci_provider() {
+fn dependency_urls_do_not_follow_the_ci_provider() {
     let ast = compile_script();
     let var = |result: &CascadeResult, name: &str| result.vars.get(name).cloned();
 
-    let github = run_cascade_with(&ast, "f407ve", &[("ci", "github")]).expect("ci=github");
-    assert_eq!(
-        var(&github, "rust_lib").as_deref(),
-        Some("https://github.com/Sergycb/rust-lib")
-    );
+    for ci in ["github", "gitlab", "none"] {
+        let result = run_cascade_with(&ast, "f407ve", &[("ci", ci)]).expect("каскад");
+        assert_eq!(
+            var(&result, "rust_lib").as_deref(),
+            Some("https://example.invalid/rust_lib"),
+            "ci={ci}"
+        );
+    }
 
-    let gitlab = run_cascade_with(&ast, "f407ve", &[("ci", "gitlab")]).expect("ci=gitlab");
-    assert_eq!(
-        var(&gitlab, "rust_lib").as_deref(),
-        Some("https://example.invalid/lib/rust-lib")
-    );
-
-    // Без CI умолчание — github; `library_source` его переопределяет.
-    let none = run_cascade_with(&ast, "f407ve", &[("ci", "none")]).expect("ci=none");
-    assert_eq!(
-        var(&none, "rust_lib").as_deref(),
-        Some("https://github.com/Sergycb/rust-lib")
-    );
-    let none_gitlab = run_cascade_with(
-        &ast,
-        "f407ve",
-        &[("ci", "none"), ("library_source", "gitlab")],
-    )
-    .expect("ci=none, library_source=gitlab");
-    assert_eq!(
-        var(&none_gitlab, "rust_lib").as_deref(),
-        Some("https://example.invalid/lib/rust-lib")
-    );
-
-    // Прямой адрес сильнее источника: форк задаёт свой.
+    // Прямой адрес сильнее промпта: форк задаёт свой.
     let fork = run_cascade_with(
         &ast,
         "f407ve",
@@ -212,25 +180,18 @@ fn dependency_urls_follow_the_ci_provider() {
         Some("https://h/rust-lib")
     );
 
-    // hw-drivers нужен только с внешней флешью и следует тому же источнику.
-    for (ci, expected) in [
-        ("github", "https://github.com/Sergycb/hw-drivers"),
-        ("gitlab", "https://example.invalid/lib/hw-drivers"),
-    ] {
-        let ext = run_cascade_with(&ast, "f407ve", &[("ci", ci), ("ext_flash", "yes")])
-            .expect("ext_flash=yes");
-        assert_eq!(
-            var(&ext, "hw_drivers").as_deref(),
-            Some(expected),
-            "ci={ci}"
-        );
-    }
+    // hw-drivers нужен только с внешней флешью: без неё переменной нет.
     let no_ext = run_cascade_with(&ast, "f407ve", &[("ci", "github")]).expect("no ext_flash");
     assert_eq!(var(&no_ext, "hw_drivers"), None);
+    let ext = run_cascade_with(&ast, "f407ve", &[("ext_flash", "yes")]).expect("ext_flash=yes");
+    assert_eq!(
+        var(&ext, "hw_drivers").as_deref(),
+        Some("https://example.invalid/hw_drivers")
+    );
 }
 
-/// Пустой явный адрес — ошибка с подсказкой; без `--define` работает
-/// умолчание по `ci`; `.git` и `/` в конце срезаются; `hw_drivers` нужен
+/// Пустой явный адрес — ошибка с подсказкой; без `--define` адрес
+/// спрашивается текстом; `.git` и `/` в конце срезаются; `hw_drivers` нужен
 /// только с внешней флешью.
 #[test]
 fn dependency_urls_are_normalized_and_required() {
@@ -241,11 +202,10 @@ fn dependency_urls_are_normalized_and_required() {
     };
     assert!(err.to_string().contains("--define rust_lib="), "{err}");
 
-    let default =
-        run_cascade_with(&ast, "f407ve", &[("ci", "github")]).expect("умолчание rust_lib");
+    let prompted = run_cascade_with(&ast, "f407ve", &[("ci", "github")]).expect("вопрос rust_lib");
     assert_eq!(
-        var(&default, "rust_lib").as_deref(),
-        Some("https://github.com/Sergycb/rust-lib")
+        var(&prompted, "rust_lib").as_deref(),
+        Some("https://example.invalid/rust_lib")
     );
 
     let plain = run_cascade_with(&ast, "f407ve", &[("rust_lib", "https://h/rust-lib.git/")])
@@ -496,6 +456,24 @@ fn run_interview(
                 match picks.iter().find(|(pick_id, _)| pick_id == id) {
                     Some((_, value)) => Ok(Dynamic::from(value.clone())),
                     None => Err("IO error: not a terminal".into()),
+                }
+            },
+        );
+    }
+    {
+        // Свободный ввод (`variable::prompt(text)`): адрес библиотеки. Ответ —
+        // значение из `picks`, иначе адрес-заглушка: каскаду нужен адрес, чтобы
+        // дойти до остальных вопросов.
+        let picks = picks.clone();
+        let prompts = prompts.clone();
+        module.set_native_fn(
+            "prompt",
+            move |text: &str| -> Result<Dynamic, Box<EvalAltResult>> {
+                prompts.borrow_mut().push((text.to_string(), Vec::new()));
+                let id = text.split(':').next().unwrap_or_default();
+                match picks.iter().find(|(pick_id, _)| pick_id == id) {
+                    Some((_, value)) => Ok(Dynamic::from(value.clone())),
+                    None => Ok(Dynamic::from(format!("https://example.invalid/{id}"))),
                 }
             },
         );
@@ -3886,8 +3864,8 @@ fn interview(
 }
 
 /// Вопросы идут в одном порядке и предлагают только допустимое: сначала внешняя
-/// флеш, OTA и настройки, затем транспорт, и только потом — протоколы этого
-/// транспорта.
+/// флеш, OTA и настройки, затем адрес rust-lib, транспорт, и только потом —
+/// протоколы этого транспорта.
 #[test]
 fn the_menus_come_in_order_and_offer_only_what_is_possible() {
     let ast = compile_script();
@@ -3915,6 +3893,7 @@ fn the_menus_come_in_order_and_offer_only_what_is_possible() {
             "ext_flash",
             "ota",
             "config",
+            "rust_lib",
             "transports",
             "transports",
             "protocol",
@@ -3987,7 +3966,8 @@ fn menu_picks_reach_the_template_variables() {
 /// Без терминала и без `--define` вопросы получают умолчания, и генерация не
 /// падает ни на одном чипе: ни одного вопроса, на который некому ответить.
 /// Протокола по умолчанию нет; транспорта нет без OTA, а с OTA — первый из
-/// списка (`ota_needs_a_transport`); источник библиотеки — github.
+/// списка (`ota_needs_a_transport`); адрес библиотеки отвечает мок (в жизни —
+/// вопрос текстом или `--define`).
 #[test]
 fn every_chip_generates_with_the_defaults() {
     let ast = compile_script();
@@ -4016,8 +3996,8 @@ fn every_chip_generates_with_the_defaults() {
                         "{suffix}: OTA по умолчанию, а раскладка не посчитана"
                     ));
                 }
-                if var("rust_lib") != Some("https://github.com/Sergycb/rust-lib") {
-                    failures.push(format!("{suffix}: rust_lib по умолчанию не github"));
+                if var("rust_lib") != Some("https://example.invalid/rust_lib") {
+                    failures.push(format!("{suffix}: адрес rust_lib не из ответа"));
                 }
             }
         }
@@ -4110,9 +4090,11 @@ fn every_path_through_the_menus_generates() {
                     continue;
                 }
             };
-            let next = result.prompts.iter().find(|(label, _)| {
+            // Свободный ввод (адрес rust-lib) мок отвечает сам: у него нет
+            // вариантов, и обход по меню его пропускает.
+            let next = result.prompts.iter().find(|(label, choices)| {
                 let id = label.split(':').next().unwrap_or_default();
-                !picks.iter().any(|(pick_id, _)| pick_id == id)
+                !choices.is_empty() && !picks.iter().any(|(pick_id, _)| pick_id == id)
             });
             if let Some((label, choices)) = next {
                 let id = label.split(':').next().unwrap_or_default().to_string();

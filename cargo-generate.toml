@@ -141,12 +141,9 @@ ci = { type = "string", prompt = "CI provider", choices = [
 #     128 KiB) — сверх него и одна на проект: второй `cli` и `ssh` с ней — ошибка;
 #   net_services — `ssh,rest,mqtt`, только с Ethernet; вход в консоль (SSH и
 #     `cli`) — всегда по паролю, прежние `ssh_auth`/`ssh_key` — ошибка;
-#   library_source — `github`/`gitlab`: источник rust-lib и hw-drivers. При
-#     `ci=github`/`gitlab` он следует за CI, при `ci=none` спрашивается после
-#     вопросов об OTA и настройках (умолчание github); `--define` переопределяет и в CI;
-#   rust_lib, hw_drivers (только с внешней флешью) — адреса: по умолчанию по
-#     `ci`/`library_source` (github.com/Sergycb или example.invalid/lib),
-#     `--define` задаёт свой (форк).
+#   rust_lib, hw_drivers (только с внешней флешью) — адреса git-репозиториев;
+#     умолчания нет: без `--define` хук спрашивает адрес текстом, а без
+#     терминала (`--silent`, CI) требует `--define`.
 # Умолчания без терминала: `ota` — `yes`, если помещается; граф задач есть
 # всегда; с OTA `interface` — первый транспорт чипа без протокола; остальное —
 # `no`/`none`.

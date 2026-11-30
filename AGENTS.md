@@ -58,8 +58,10 @@ Liquid-ветки `if` ниже — ветки генерации. Общие и
   [docs/hardware.md](docs/hardware.md).
 - `cpu` зависит от HAL и `ports`; `bsp` — от `ports` и того, из чего собирает рычаги, но
   не от `domain` — [docs/architecture.md](docs/architecture.md).
-- Liquid в корневом workspace — только внутри комментариев и строковых литералов —
-  [docs/architecture.md](docs/architecture.md).
+- Liquid в корневом workspace — только внутри комментариев и строковых литералов `.rs`
+  или в файлах `.liquid`, которые `cargo-generate` рендерит поверх `.rs`; иначе шаблон
+  не переживёт собственный `cargo fmt --check` —
+  [crates-host/ports/src/cpu.rs](crates-host/ports/src/cpu.rs).
 
 ## Порядок проверки перед коммитом
 

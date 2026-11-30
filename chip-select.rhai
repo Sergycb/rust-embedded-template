@@ -493,18 +493,27 @@ fn ask(label, values, texts, default_value) {
     default_value
 }
 
-/// Адрес git-репозитория зависимости: `--define <name>=…` или умолчание
-/// `default_url` (его выбирает `library_source`). Хранится без `.git` и
-/// завершающего `/`: Cargo.toml дописывает `.git` сам, а allow-git в deny.toml
-/// сравнивает адрес без него. Пробелов, кавычек и `\` в адресе быть не может —
-/// проверка одна и для ввода, и для `--define`: строка уезжает литералом в
-/// TOML (`git = "…"` в Cargo.toml), и кавычка в ней сломала бы манифест.
-fn repo_url(name, what, default_url) {
-    let url = if variable::is_set(name) {
-        variable::get(name)
+/// Адрес git-репозитория зависимости: `--define <name>=…` или вопрос текстом.
+/// Хранится без `.git` и завершающего `/`: Cargo.toml дописывает `.git` сам, а
+/// allow-git в deny.toml сравнивает адрес без него. Пробелов, кавычек и `\` в
+/// адресе быть не может — проверка одна и для ввода, и для `--define`: строка
+/// уезжает литералом в TOML (`git = "…"` в Cargo.toml), и кавычка в ней
+/// сломала бы манифест. Без терминала (`--silent`, CI) вопроса нет: адрес
+/// обязателен через `--define`.
+fn repo_url(name, what) {
+    let url = "";
+    if variable::is_set(name) {
+        url = variable::get(name);
     } else {
-        default_url
-    };
+        try {
+            url = variable::prompt(name + ": git url");
+        } catch (err) {
+            if err.to_string().contains("not a terminal") {
+                throw name + ": задайте --define " + name + "=https://… — без терминала адрес не спросить";
+            }
+            throw err;
+        }
+    }
     url.trim();
     while url.ends_with("/") {
         url.pop();
@@ -521,17 +530,6 @@ fn repo_url(name, what, default_url) {
         }
     }
     url
-}
-
-/// Адрес библиотеки по источнику: `github` — github.com/Sergycb, `gitlab` —
-/// example.invalid/lib. Без `.git` и `/` в конце, как его хранит [`repo_url`]:
-/// Cargo.toml дописывает `.git` сам.
-fn library_url(source, repo) {
-    if source == "gitlab" {
-        "https://example.invalid/lib/" + repo
-    } else {
-        "https://github.com/Sergycb/" + repo
-    }
 }
 
 /// Список с отметками: отмеченные `values` в порядке пунктов. В хуках
@@ -731,10 +729,7 @@ fn is_dual_core(suffix) {
 // ==== 2. rust_lib_rev, newline ==============================================
 
 // `ci` — единственный плейсхолдер `cargo-generate.toml`: cargo-generate задаёт
-// его до хука. По нему выбирается источник git-зависимостей; при `none`
-// источник спрашивается после вопроса о графе (rust-lib нужен всегда —
-// `supervisor` объявлен безусловно в `domain` и `crates-cross`).
-let ci = if variable::is_set("ci") { variable::get("ci") } else { "github" };
+// его до хука и сам убирает лишние CI-файлы (`[conditional]`); хуку он не нужен.
 // Ревизия rust-lib — одна на все места: проекты не получают lock-файл,
 // и без `rev` первый же слом API в main rust-lib ронял бы свежую генерацию
 // (так было с supervisor 0.4: слова DSL ушли под фичи). Новую ревизию шаблон
@@ -1568,34 +1563,12 @@ if !manual_now && !plan_now.graph {
         + ", а граф задач (supervisor) туда не помещается — обязателен; выберите чип крупнее или отключите OTA/настройки";
 }
 
-// --- Источник git-зависимостей. У github/gitlab он следует за CI; без CI
-// (`ci=none`) спрашивается после графа. rust-lib нужен всегда — `supervisor`
-// объявлен безусловно в `domain` и `crates-cross`, без графа тоже.
-let library_source = "";
-if variable::is_set("library_source") {
-    library_source = variable::get("library_source");
-    if library_source != "github" && library_source != "gitlab" {
-        throw "library_source: ожидается github или gitlab, а не «" + library_source + "»";
-    }
-} else if ci == "gitlab" {
-    library_source = "gitlab";
-} else if ci == "github" {
-    library_source = "github";
-} else {
-    library_source = ask(
-        "library_source: source of rust-lib and hw-drivers",
-        ["github", "gitlab"],
-        ["github - github.com", "gitlab - example.invalid"],
-        "github"
-    );
-}
-variable::set("library_source", library_source);
-// Источник rust-lib (supervisor, watchdog, sync-request) — одна переменная на
-// все места: оба Cargo.toml, allow-git в deny.toml, ссылки в документации.
+// --- Адрес rust-lib. Умолчания нет: репозиторий библиотеки у каждого свой,
+// поэтому адрес вводит пользователь. Одна переменная на все места: оба
+// Cargo.toml, allow-git в deny.toml, ссылки в документации.
 let rust_lib = repo_url(
     "rust_lib",
-    "rust-lib (supervisor, watchdog, sync-request)",
-    library_url(library_source, "rust-lib")
+    "rust-lib (supervisor, watchdog, sync-request)"
 );
 variable::set("rust_lib", rust_lib);
 
@@ -2552,15 +2525,11 @@ variable::set("external_flash", if (variable::get("ota") == "true" && variable::
 if wants_ext && variable::get("external_flash") != "true" {
     print("Внешняя флеш: хранить на ней нечего (ни OTA, ни настроек) — драйвер W25Q в проект не входит");
 }
-// Источник hw-drivers (драйвер `w25q`) — тот же `library_source`, что у
-// rust-lib; переменная задаётся только с внешней флешью: без неё ссылаются
-// на неё только блоки под `external_flash`.
+// Адрес hw-drivers (драйвер `w25q`) — свой у каждого, как rust-lib;
+// переменная задаётся только с внешней флешью: без неё ссылаются на неё только
+// блоки под `external_flash`.
 if variable::get("external_flash") == "true" {
-    variable::set("hw_drivers", repo_url(
-        "hw_drivers",
-        "hw-drivers (w25q)",
-        library_url(library_source, "hw-drivers")
-    ));
+    variable::set("hw_drivers", repo_url("hw_drivers", "hw-drivers (w25q)"));
 }
 // Шина внешней флеши — `flash_bus`: QSPI, где он выведен, иначе SPI; что шина
 // у чипа есть, проверено при ответе `ext_flash`.

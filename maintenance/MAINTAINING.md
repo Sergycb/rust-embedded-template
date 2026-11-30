@@ -102,8 +102,7 @@
 `[hooks].pre`-скрипте `chip-select.rhai` — каскадном посимвольном выборе STM32
 (семейство → линейка → дальше по символу) по списку чипов, одновременно валидных и для
 `embassy-stm32`, и для установленного локально `probe-rs`. Вопросы хук задаёт сам:
-про OTA, настройки, транспорт и протокол — после выбора чипа; при `ci=none`
-там же спрашивается источник библиотеки (см. «Вопросы в хуке» ниже).
+про OTA, настройки, транспорт и протокол — после выбора чипа.
 
 Хук — `pre`, а не `init`: init-хуки выполняются ДО того, как `--define`-значения с CLI
 попадают в liquid-объект (проверено эмпирически — с `init`
@@ -116,11 +115,11 @@
 ### Вопросы в хуке
 
 Хук выбирает чип (каскад по символам или `--define chip_feature=...`), потом внешнюю
-флеш, OTA и настройки; при `ci=none` — ещё источник библиотеки
-(`library_source`, `github`/`gitlab`): rust-lib нужен всегда, `supervisor` объявлен
-безусловно в `domain` и `crates-cross`.
-Затем идут транспорт и протокол. Адреса `rust_lib`/`hw_drivers` — умолчания по
-`ci`/`library_source` (см. «Значение в корневом workspace»), `--define` переопределяет.
+флеш, OTA и настройки. rust-lib нужен всегда (`supervisor` объявлен
+безусловно в `domain` и `crates-cross`), поэтому после графа спрашивается
+его адрес — текстом или `--define`.
+Затем идут транспорт и протокол. У адресов `rust_lib`/`hw_drivers` умолчания нет
+(см. «Значение в корневом workspace»): `--define` или вопрос текстом.
 При этом
 `variable::prompt` показывает только допустимое для чипа (`ask()`, блок «Вопросы» в
 `chip-select.rhai`): чип, в раздел приложения которого не влезает граф, и интерфейс без
@@ -208,19 +207,18 @@ bootloader'а, всплыла бы на первом обновлении). Чи
 
 ### Значение в корневом workspace (`rust_lib`, `rust_lib_rev`, `newline`)
 
-Адрес rust-lib — одна переменная `rust_lib` (хук; умолчание по `ci`:
-`https://github.com/Sergycb/rust-lib` при `github`, `https://example.invalid/lib/rust-lib`
-при `gitlab`; при `ci=none` — вопрос `library_source`, умолчание github;
-`--define rust_lib=…` переопределяет, хранится без `.git`). Так же `hw_drivers`
+Адрес rust-lib — одна переменная `rust_lib` (хук: `--define rust_lib=…` или
+вопрос текстом; умолчания нет, хранится без `.git`). Так же `hw_drivers`
 (драйвер `w25q`) — только с внешней флешью: без неё хук переменную не задаёт, и
 шаблон ссылается на неё только под `external_flash`.
-`template-check` берёт те же умолчания (`repo_defaults` в `template-check.rs`) и
-подставляет их `--define`; тесты каскада сверяют адреса с `source.rs`
-(`library_urls_match_the_generator`). В `crates-cross/Cargo.toml` и документации она подставляется
+`template-check` подставляет свои адреса `--define` (`repo_defaults` в
+`template-check.rs`); тесты каскада проверяют нормализацию и приоритет
+`--define`. В `crates-cross/Cargo.toml` и документации она подставляется
 обычным `{{rust_lib}}`. Корневой `Cargo.toml` и `deny.toml` так не могут: в
 репозитории шаблона они рабочие (`cargo xtask lint`, `cargo deny check`), а
 Liquid в корневом workspace — только в комментариях и строковых литералах
-(правило — `docs/architecture.md`), URL же из плейсхолдера не рабочий. Поэтому там пара:
+`.rs` или в файлах `.liquid`, которые `cargo-generate` рендерит поверх `.rs`
+(правило — `AGENTS.md`), URL же из плейсхолдера не рабочий. Поэтому там пара:
 
 ```toml
 # {%- comment %}
@@ -232,10 +230,10 @@ supervisor   = { git = "https://github.com/Sergycb/rust-lib.git", rev = "<рев
 В шаблоне первая строка рабочая, вторая — комментарий; в проекте первой нет, а
 `{{newline}}` (хук задаёт его как `"\n"`) отрывает строку от `#`, и она
 становится рабочей. Адрес rust-lib в репозитории шаблона записан в нескольких
-местах, и меняются они вместе: `library_url` в хуке, `comment`-строки корневого
-`Cargo.toml`, `allow-git` в `comment`-блоке `deny.toml` и `RUST_LIB`/
-`RUST_LIB_GITLAB` в `chip-data-gen/src/source.rs` (их же берёт `repo_defaults`
-в `template-check.rs`).
+местах, и меняются они вместе: `comment`-строки корневого `Cargo.toml`,
+`allow-git` в `comment`-блоке `deny.toml` и `RUST_LIB` в
+`chip-data-gen/src/source.rs` (его же берёт `repo_defaults` в
+`template-check.rs`).
 
 Ревизия — так же: переменная `rust_lib_rev` (умолчание в хуке, форк —
 `--define rust_lib_rev=…`) и литерал в `comment`-строках корневого

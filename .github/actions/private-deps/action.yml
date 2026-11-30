@@ -1,20 +1,20 @@
-# Доступ к приватному rust-lib/hw-drivers на GitHub. Один шаг на все джобы,
-# которым нужен `cargo fetch`/`cargo deny`: без него они падают на приватном
-# репозитории. Секрет — RUST_LIB_TOKEN (fine-grained PAT, Contents: Read на
-# rust-lib и hw-drivers).
+# Доступ к приватным git-зависимостям на GitHub (`rust_lib`, `hw_drivers` из
+# ответов генерации). Один шаг на все джобы, которым нужен `cargo fetch`/
+# `cargo deny`: без него они падают на приватном репозитории. Секрет —
+# RUST_LIB_TOKEN (fine-grained PAT, Contents: Read на эти репозитории).
 #
 # Токен уходит в GIT_CONFIG_* окружения шага, а не в ~/.gitconfig: на
 # self-hosted раннере (hil) он иначе остался бы после прогона.
 #
-# Проект с другим источником (`library_source=…`) ходит в публичное зеркало
-# example.invalid: токена нет, grep по github.com не срабатывает, шаг ничего не
+# Проект с источником не на github.com (свой сервер, зеркало) токена не
+# получает: grep по `git = "https://github.com/` не срабатывает, шаг ничего не
 # делает. Тот же grep ловит и `--define rust_lib=…` на github.com: токен тогда
 # обязателен.
 name: Private git dependencies
-description: Настроить git для приватного rust-lib и hw-drivers на GitHub
+description: Настроить git для приватных rust_lib и hw_drivers на GitHub
 inputs:
   token:
-    description: "Fine-grained PAT с Contents: Read на rust-lib и hw-drivers"
+    description: "Fine-grained PAT с Contents: Read на репозитории rust_lib и hw_drivers"
     required: false
 runs:
   using: composite

@@ -11,22 +11,16 @@ use std::{
 
 use anyhow::{Context, bail};
 
-/// Адрес rust-lib по умолчанию для `ci=github`, которым заменяется плейсхолдер
-/// `{{rust_lib}}` в `crates-cross/Cargo.toml` (без `.git`, как его хранит хук):
-/// с ним как есть `cargo metadata` падает на «invalid url». Его же подставляет
-/// при генерации `template-check` (`repo_defaults`).
+/// Адрес rust-lib, которым `template-check` подставляет `--define rust_lib=…`
+/// при проверке сгенерированных проектов, и который заменяет плейсхолдер
+/// `{{rust_lib}}` во временной копии для `cargo metadata` (без `.git`, как его
+/// хранит хук: с ним как есть `cargo metadata` падает на «invalid url»).
+/// Пользователь вводит свой адрес при генерации.
 pub const RUST_LIB: &str = "https://github.com/Sergycb/rust-lib";
 
-/// Адрес rust-lib по умолчанию для `ci=gitlab` — публичное зеркало на своём
-/// сервере. Без `.git`, как `RUST_LIB`.
-pub const RUST_LIB_GITLAB: &str = "https://example.invalid/lib/rust-lib";
-
-/// Адрес hw-drivers по умолчанию для `ci=github` (нужен только с внешней
-/// флешью). Без `.git`.
+/// Адрес hw-drivers (нужен только с внешней флешью), которым `template-check`
+/// подставляет `--define hw_drivers=…`. Без `.git`.
 pub const HW_DRIVERS_GITHUB: &str = "https://github.com/Sergycb/hw-drivers";
-
-/// Адрес hw-drivers по умолчанию для `ci=gitlab` — публичное зеркало. Без `.git`.
-pub const HW_DRIVERS_GITLAB: &str = "https://example.invalid/lib/hw-drivers";
 
 /// Любая реальная чип-фича годится — нужна только чтобы `cargo metadata` смог
 /// разрешить зависимость `embassy-stm32`: в самом `crates-cross/Cargo.toml` вместо
