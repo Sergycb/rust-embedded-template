@@ -61,41 +61,60 @@ pub trait Cpu {
     /// видит.
     fn uid(&self) -> [u8; 12];
 
-    /// Потребляет чип и отдаёт все его периферии одним кортежем.
+    /// Потребляет чип и отдаёт всю его периферию по именам.
     ///
-    /// Порядок — как в полях `bsp::Board`: сведения о чипе, сырые флеши,
-    /// периферия транспортов в порядке `links`, Ethernet, система, сторож,
-    /// затравка стека.
+    /// Поля [`CpuParts`] названы как поля `bsp::Board`: сведения о чипе, сырые
+    /// флеши, периферия транспортов в порядке `links`, Ethernet, система,
+    /// сторож, затравка стека. Порядок полей — не контракт: перестановка двух
+    /// рычагов одного типа не компилируется.
     #[must_use]
-    #[allow(
-        clippy::type_complexity,
-        reason = "кортеж — это и есть весь набор периферии чипа: по типу на рычаг"
-    )]
-    fn split(
-        self,
-    ) -> (
-        // По рычагу на строку: их набор зависит от генерации.
-        Self::CpuInfo,
-        Self::Flash,
+    fn split(self) -> CpuParts<Self>
+    where
+        Self: Sized;
+}
+
+/// Периферия чипа, разложенная по рычагам: то, что [`Cpu::split`] отдаёт плате.
+///
+/// Именованные поля вместо кортежа: у двух рычагов одного типа перестановка
+/// молчалива, и порядок пришлось бы держать в голове между `ports`, `cpu` и
+/// `bsp`.
+pub struct CpuParts<C: Cpu> {
+    /// Сведения о чипе: имя, заводской номер, объём flash, частота `sys`.
+    pub cpu_info: C::CpuInfo,
+    /// Сырой флеш чипа — без разделов.
+    pub flash: C::Flash,
 {%- if external_flash == "true" %}
-        Self::ExtFlashBus,
+    /// Сырая шина внешней флеши — без разделов.
+    pub ext_flash_bus: C::ExtFlashBus,
 {%- endif %}
+{%- assign xs = links | split: "," %}
 {%- for l in xs %}
 {%- assign f = l | split: ":" %}
 {%- unless f[0] == "tcp" or f[0] == "udp" %}
 {%- assign parts = f[4] | split: "_" %}
-        Self::{% for part in parts %}{{ part | capitalize }}{% endfor %},
+    /// Периферия транспорта `{{ f[4] }}` (`{{ f[2] }}`).
+    pub {{ f[4] }}: C::{% for part in parts %}{{ part | capitalize }}{% endfor %},
 {%- endunless %}
 {%- endfor %}
 {%- if has_net == "true" %}
-        Self::Ethernet,
+    /// HAL-драйвер Ethernet.
+    pub ethernet: C::Ethernet,
 {%- endif %}
-        Self::System,
+    /// Система: перезагрузка МК и причина прошлого сброса.
+    pub system: C::System,
 {%- if graph == "true" %}
-        Self::Watchdog,
+    /// Сторож платы — заряженный, но ещё не запущенный.
+    pub watchdog: C::Watchdog,
 {%- endif %}
 {%- if has_net == "true" %}
-        u64, // затравка случайных чисел стека (порты, номера последовательностей TCP)
+    /// Затравка случайных чисел стека (порты, номера последовательностей TCP).
+    pub seed: u64,
 {%- endif %}
-    );
+}
+
+// Вручную: у рычагов чипа `Debug` есть не у всех, а печатать целый чип незачем.
+impl<C: Cpu> core::fmt::Debug for CpuParts<C> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("CpuParts").finish_non_exhaustive()
+    }
 }

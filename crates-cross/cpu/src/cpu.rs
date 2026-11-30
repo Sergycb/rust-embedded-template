@@ -148,61 +148,30 @@ impl<M: RawMutex> ports::Cpu for Cpu<M> {
         self.info.uid
     }
 
-    #[allow(
-        clippy::type_complexity,
-        reason = "кортеж — это и есть весь набор периферии чипа: по типу на рычаг"
-    )]
-    fn split(
-        self,
-    ) -> (
-        // По рычагу на строку: их набор зависит от генерации.
-        Self::CpuInfo,
-        Self::Flash,
+    fn split(self) -> ports::CpuParts<Self> {
+        ports::CpuParts {
+            cpu_info: self.info,
+            flash: self.flash,
 {%- if external_flash == "true" %}
-        Self::ExtFlashBus,
+            ext_flash_bus: self.ext_flash,
 {%- endif %}
 {%- for l in xs %}
 {%- assign f = l | split: ":" %}
 {%- unless f[0] == "tcp" or f[0] == "udp" %}
-{%- assign parts = f[4] | split: "_" %}
-        Self::{% for part in parts %}{{ part | capitalize }}{% endfor %},
+            {{ f[4] }}: self.{{ f[4] }},
 {%- endunless %}
 {%- endfor %}
 {%- if has_net == "true" %}
-        Self::Ethernet,
+            ethernet: self.ethernet,
 {%- endif %}
-        Self::System,
+            system: self.system,
 {%- if graph == "true" %}
-        Self::Watchdog,
+            watchdog: self.watchdog,
 {%- endif %}
 {%- if has_net == "true" %}
-        u64,
+            seed: self.seed,
 {%- endif %}
-    ) {
-        (
-            // По рычагу на строку: их набор зависит от генерации.
-            self.info,
-            self.flash,
-{%- if external_flash == "true" %}
-            self.ext_flash,
-{%- endif %}
-{%- for l in xs %}
-{%- assign f = l | split: ":" %}
-{%- unless f[0] == "tcp" or f[0] == "udp" %}
-            self.{{ f[4] }},
-{%- endunless %}
-{%- endfor %}
-{%- if has_net == "true" %}
-            self.ethernet,
-{%- endif %}
-            self.system,
-{%- if graph == "true" %}
-            self.watchdog,
-{%- endif %}
-{%- if has_net == "true" %}
-            self.seed,
-{%- endif %}
-        )
+        }
     }
 }
 

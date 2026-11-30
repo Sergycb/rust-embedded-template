@@ -87,32 +87,16 @@ fn state_page(flash: cpu::flash::Flash) -> ErasePage<Whole, STATE_ERASE_SIZE> {
 #[cortex_m_rt::entry]
 fn main() -> ! {
     // Чип поднимает `cpu::init` — то же, что у приложения: банки, option byte,
-    // HAL, кэши. Периферия транспортов и сеть bootloader'у не нужны: их отдаёт
-    // `split`, а связываются они с `_`.
-    let (
-        // Периферия транспортов, Ethernet и затравка сети bootloader'у не нужны.
-        _info,
-        flash,
+    // HAL, кэши. Периферия транспортов, сеть и система bootloader'у не нужны:
+    // их отдаёт `split`, а берём только флеш и то, что нужно разделам.
+    let parts = cpu::init().split();
+    let flash = parts.flash;
 {%- if external_flash == "true" %}
-        ext,
+    let ext = parts.ext_flash_bus;
 {%- endif %}
-{%- for l in xs %}
-{%- assign f = l | split: ":" %}
-{%- unless f[0] == "tcp" or f[0] == "udp" %}
-        _,
-{%- endunless %}
-{%- endfor %}
-{%- if has_net == "true" %}
-        _ethernet,
-{%- endif %}
-        _system,
 {%- if graph == "true" %}
-        watchdog,
+    let watchdog = parts.watchdog;
 {%- endif %}
-{%- if has_net == "true" %}
-        _seed,
-{%- endif %}
-    ) = cpu::init().split();
 {%- if external_flash == "true" %}
     // Микросхему опознаём до проверки подписи: `STATE` и `DFU` — на ней.
     cpu::external::init(ext, crate::layout::ext_flash_end());

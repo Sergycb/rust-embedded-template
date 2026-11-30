@@ -171,53 +171,30 @@ impl<C: ports::Cpu> Board<C> {
     pub fn new(cpu: C) -> Self {
         // Номер чипа нужен до `split`: серийные номера USB-устройств.
         let {% if has_usb == "true" %}uid{% else %}_uid{% endif %} = cpu.uid();
-        let (
-            // По рычагу на строку: их набор зависит от генерации.
-            cpu_info,
-            flash,
-{%- if external_flash == "true" %}
-            ext_flash_bus,
-{%- endif %}
-{%- for l in xs %}
-{%- assign f = l | split: ":" %}
-{%- unless f[0] == "tcp" or f[0] == "udp" %}
-            {{ f[4] }},
-{%- endunless %}
-{%- endfor %}
-{%- if has_net == "true" %}
-            ethernet,
-{%- endif %}
-            system,
-{%- if graph == "true" %}
-            watchdog,
-{%- endif %}
-{%- if has_net == "true" %}
-            seed,
-{%- endif %}
-        ) = cpu.split();
+        let parts = cpu.split();
 
         Self {
-            cpu_info,
-            flash,
+            cpu_info: parts.cpu_info,
+            flash: parts.flash,
 {%- if external_flash == "true" %}
-            ext_flash_bus,
+            ext_flash_bus: parts.ext_flash_bus,
 {%- endif %}
 {%- for l in xs %}
 {%- assign f = l | split: ":" %}
 {%- unless f[0] == "tcp" or f[0] == "udp" %}
 {%- if f[0] == "usb" %}
-            {{ f[4] }}: crate::usb::{{ f[4] }}::new({{ f[4] }}, uid),
+            {{ f[4] }}: crate::usb::{{ f[4] }}::new(parts.{{ f[4] }}, uid),
 {%- else %}
-            {{ f[4] }},
+            {{ f[4] }}: parts.{{ f[4] }},
 {%- endif %}
 {%- endunless %}
 {%- endfor %}
 {%- if has_net == "true" %}
-            ethernet: crate::ethernet::new(ethernet, seed),
+            ethernet: crate::ethernet::new(parts.ethernet, parts.seed),
 {%- endif %}
-            system,
+            system: parts.system,
 {%- if graph == "true" %}
-            watchdog,
+            watchdog: parts.watchdog,
 {%- endif %}
         }
     }

@@ -117,7 +117,7 @@ pub mod ota;
 // {%- if has_can == "true" %}
 pub use can::CanBus;
 // {%- endif %}
-pub use cpu::Cpu;
+pub use cpu::{Cpu, CpuParts};
 pub use reboot::Reboot;
 // {%- if link_port == "true" %}
 // {%- if adapters_logic == "true" %}
