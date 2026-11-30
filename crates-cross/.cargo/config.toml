@@ -10,8 +10,8 @@ rustflags = [
 	"linker=flip-link",
 	"-C",
 	"link-arg=-Tlink.x",
-	# defmt используется всегда, в обоих профилях (см. docs/conventions.md,
-	# "Feature-flag конвенции"), поэтому скрипт линкера defmt — здесь
+	# defmt используется всегда, в обоих профилях (см. docs/development.md,
+	# «Фичи»), поэтому скрипт линкера defmt — здесь
 	# безусловно, а не подставляется из build.rs.
 	"-C",
 	"link-arg=-Tdefmt.x",
@@ -64,13 +64,13 @@ DEFMT_LOG = "info"
 {%- if graph == "true" %}
 # Аппаратный таймаут сторожа, мкс. Здесь, а не константой в коде, потому что
 # у неё есть обоснование и пара — `cpu::wdg::HW_TIMEOUT_US` (там же почему
-# цифра такая){% if ota == "true" %}; bootloader берёт её оттуда же{% endif %} (docs/watchdog.md).
+# цифра такая){% if ota == "true" %}; bootloader берёт её оттуда же{% endif %} (docs/hardware.md).
 WATCHDOG_TIMEOUT_US = "13000000"
 {%- endif %}
 {%- if ota == "true" %}
 # Страницы раздела, посчитанные при генерации (`memory.x` считается теми же
 # цифрами): их ждёт компилятор — параметром `ErasePage` и `const`-assert'ами, —
-# и приложение, и bootloader берут их из `cpu` (`{% if ota_store == "external" %}cpu::external{% else %}cpu::flash{% endif %}`; docs/flash.md).
+# и приложение, и bootloader берут их из `cpu` (`{% if ota_store == "external" %}cpu::external{% else %}cpu::flash{% endif %}`; docs/hardware.md).
 # Границы разделов и регионов (`ACTIVE`, `CONFIG`, конец внешней флеши, `DMA_NC`)
 # здесь не лежат: это символы `memory.x`, `app::layout` читает их линкерными
 # символами, а проверки над ними — `ASSERT` там же.

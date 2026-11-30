@@ -1,13 +1,4 @@
-//! Рабочий образ `app` — запуск прошивки: ловушки, баннер, причины сброса и
-//! падения, затем исполнитель и его ручной цикл с замером сна
-//! (docs/modules/app-cpu-load.md); задача `start` собирает плату и спавнит
-//! узлы. Всё, что не запуск, — библиотека пакета (`src/lib.rs`).
-// {%- if test_image == "true" %}
-//! Запуск тестового образа — свой, в `src/bin/test-ota.rs`, и повторяет
-//! этот шаг в шаг: правите запуск здесь (свой слот перед `spawn_all`, новый шаг
-//! до исполнителя) — правьте и там, иначе `cargo xtask test host-target`
-//! проверит обмен на другой прошивке.
-// {%- endif %}
+#![doc = include_str!("../README.md")]
 #![no_std]
 #![no_main]
 
@@ -75,7 +66,7 @@ fn main() -> ! {
 {%- endif %}
 
     // Причина сброса — до `cpu::init` и до всего, что может повиснуть или
-    // упасть (docs/diagnostics.md, «Причина сброса»). Сброс из `ensure_*`
+    // упасть (docs/hardware.md, «Причина сброса»). Сброс из `ensure_*`
     // в `cpu::init` ставит свой флаг заново — его прочитает следующий старт.
     let mut system = cpu::System;
     let reset = system.take_cause();
@@ -106,8 +97,7 @@ fn main() -> ! {
 
     // Цикл исполнителя — ручной (`domain::cpu_load::run`), и это единственная
     // причина, по которой `main` здесь синхронный: только так измеряется сон
-    // (docs/modules/app-cpu-load.md, «Почему цикл исполнителя в `main` написан
-    // руками»).
+    // (crates-host/domain/src/cpu_load.rs).
     //
     // `usize::MAX` вместо нуля — тот же «контекст», что и у макроса: на
     // thread-режиме `__pender` делает `SEV` (пока `executor-interrupt` не
@@ -157,12 +147,12 @@ async fn start(spawner: Spawner) {
     // Такие заборы уже есть — сторож в блоке `watchdog:`{% if ota == "true" %}, вход узла
     // OTA в `fragments:` (`boot.board.flash` и `boot.image`){% endif %} — и здесь же
     // окажутся ваши: привязка фрагмента в `fragments:` (`= …Wiring { поле:
-    // {% if ota == "true" %}boot.{% endif %}board.<поле> }`, docs/modules/app-graph.md) вместо
+    // {% if ota == "true" %}boot.{% endif %}board.<поле> }`, src/graph.rs) вместо
     // `provide_<slot>(..)` перед этой строкой. Оттого и последняя строка
     // `spawn_all`: после неё `board` принадлежит прологу.
     //
     // Аппаратный сторож запускается ВНУТРИ этого вызова — инициализатором
-    // блока `watchdog:` (docs/watchdog.md); всё своё долгое
+    // блока `watchdog:` (docs/hardware.md); всё своё долгое
     // (запись во flash) держите ВЫШЕ этой строки.{% if ota == "true" %} В release сторож
     // к этой строке уже тикает — его запустил bootloader, и путь от прыжка
     // сюда обязан уложиться в `cpu::wdg::HW_TIMEOUT_MIN_US` (таймаут сторожа

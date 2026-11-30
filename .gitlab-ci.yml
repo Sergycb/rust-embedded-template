@@ -11,7 +11,7 @@ stages:
 variables:
   CARGO_TERM_COLOR: always
   # Одна версия линкера у cross:build и release:build — та же, что в
-  # `cargo xtask setup` (docs/conventions.md, «Тулчейн запинен»).
+  # `cargo xtask setup` (docs/development.md, «Тулчейн запинен»).
   FLIP_LINK_VERSION: "0.1.12"
   # Версии инструментов закреплены: без них пайплайн менял бы поведение без
   # единого коммита, по тому, что crates.io отдал сегодня.
@@ -126,7 +126,7 @@ host:test:
         path: coverage.xml
 
 # Джоба kani нет намеренно — Kani убран из шаблона целиком, причины в
-# docs/conventions.md («Известные, осознанные ограничения»).
+# docs/development.md («Известные, осознанные ограничения»).
 
 # Опечатки в коде и документации. Отдельным джобом: проверка по тексту, сборки
 # ей не нужно, а параллельный запуск ничего не удлиняет. Исключения —
@@ -303,7 +303,7 @@ release:build:
     - rustup target add {{target}}
     # Версия — `FLIP_LINK_VERSION` выше, та же, что в `cargo xtask setup`: от
     # линкера зависит раскладка образа, и без пина релиз не повторить
-    # (docs/conventions.md, «Тулчейн запинен»).
+    # (docs/development.md, «Тулчейн запинен»).
     - cargo install flip-link --version "$FLIP_LINK_VERSION" --locked
     # Релиз собирается ровно из закоммиченных Cargo.lock: без --locked cargo
     # молча разрешил бы зависимости заново. Оба: прошивку собирает
@@ -371,7 +371,7 @@ release:build:
       {
         echo "commit: $CI_COMMIT_SHA"
         # Образ повторяется только по тому же пути проекта —
-        # docs/conventions.md, «Воспроизводимый релиз».
+        # docs/development.md, «Воспроизводимый релиз».
         echo "path: $PWD"
         rustc -vV
         cargo -V

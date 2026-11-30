@@ -3,8 +3,8 @@
 Embedded-проект на STM32 (Rust, `no_std`, [Embassy](https://embassy.dev)), собранный из
 шаблона [rust-embedded-template](https://github.com/Sergycb/rust-embedded-template).
 Файл — для ИИ-сессий: инварианты-формы, запреты и обязательный порядок проверки.
-Обоснования, процедуры и значения — у файлов-владельцев; карта документации —
-[docs/README.md](docs/README.md).
+Обоснования, процедуры и значения — у файлов-владельцев; перечень документации —
+в «Карте документации» ниже.
 
 ## Для кого этот файл
 
@@ -57,7 +57,7 @@ Liquid-ветки `if` ниже — ветки генерации. Общие и
 - `Board::new()` отдаёт один `Board`; поля не `Option`, половина пары не уходит в
   `static` — [«`Board` отдаёт рычаги платы, а не периферию и не протоколы»](docs/architecture.md).
 - `bsp` ничего не инициализирует сверх подъёма HAL; исключения — `ensure_*` для option
-  bytes и `cpu::cache::enable()` — [«Кэши»](docs/clocks.md).
+  bytes и `cpu::cache::enable()` — [«Кэши»](docs/hardware.md).
 - `cpu` зависит от HAL и `ports`; `bsp` — от `ports` и того, из чего собирает рычаги, но
   не от `domain` — [«Адаптеры делятся по одному признаку — нужен ли чип»](docs/architecture.md).
 - Liquid в корневом workspace — только внутри комментариев и строковых литералов —
@@ -77,7 +77,7 @@ cargo xtask build         # cross: debug + release
 
 - В репозитории шаблона `lint cross` и `build` невыполнимы (Liquid в `crates-cross`);
   вместо них — `template-check`, уровень по `MAINTAINING.md`, «Какой уровень когда».
-- В сгенерированном проекте сюда же `rumdl check .` — [«Инструменты»](docs/conventions.md).
+- В сгенерированном проекте сюда же `rumdl check .` — [«Инструменты»](docs/development.md).
 - Описание команд и таблицы — [README.md](README.md).
 
 ## Запреты
@@ -86,11 +86,11 @@ cargo xtask build         # cross: debug + release
   `test target`, `test host-target`, `panic-info`, `probe-rs`, MCP `embedded-debugger` и
   `serial`) без явного разрешения пользователя — необратимо и требует железа.
 - Не запускать `cargo xtask setup` и `cargo install` без разрешения — меняет систему —
-  [«Инструменты»](docs/conventions.md).
+  [«Инструменты»](docs/development.md).
 - Не добавлять зависимости без разрешения —
-  [«Правила добавления новых зависимостей»](docs/conventions.md).
+  [«Правила добавления новых зависимостей»](docs/development.md).
 - Не менять версию в `rust-toolchain.toml` и версию `flip-link` без разрешения и не иначе
-  как везде разом — [«Известные, осознанные ограничения»](docs/conventions.md).
+  как везде разом — [«Известные, осознанные ограничения»](docs/development.md).
 
 ## Инварианты, которые не ловит компилятор
 
@@ -99,92 +99,92 @@ cargo xtask build         # cross: debug + release
 - Паникёр у каждого бинарника свой; у `app` его выбирает профиль через
   `#[cfg(debug_assertions)]`, а не Cargo-фича; «один `#[panic_handler]` и один активный
   `#[global_logger]` на бинарник» проверяет сборка —
-  [«Два паникёра, один на сборку»](docs/diagnostics.md).
+  [«Два паникёра, один на сборку»](docs/hardware.md).
 - Паникёр, обработчик `HardFault` с причиной и ловушка деления — в `app`, не в `bsp`; у
   `target-tests` паникёр свой; сброс МК — рычаг `cpu::System` —
-  [«Ядро: фолты и ловушка деления»](docs/clocks.md).
+  [«Ядро: фолты и ловушка деления»](docs/hardware.md).
 - `app` про `embassy-stm32` не знает; ядро берёт напрямую, без обёрток в `bsp` и `cpu` —
-  [«Ядро: фолты и ловушка деления»](docs/clocks.md).
+  [«Ядро: фолты и ловушка деления»](docs/hardware.md).
 - Логирование только `defmt`; `log` в прошивке не используется —
-  [«Два паникёра, один на сборку»](docs/diagnostics.md).
+  [«Два паникёра, один на сборку»](docs/hardware.md).
 - Флаги сброса `RCC` читает и снимает только `main` приложения, первым делом и один раз
-  за запуск — [«Причина сброса»](docs/diagnostics.md).
+  за запуск — [«Причина сброса»](docs/hardware.md).
 - `lib.rs` только объявляет: атрибуты, `//!`, `mod`, `pub use` —
-  [«`lib.rs` только объявляет модули»](docs/conventions.md).
+  [«`lib.rs` только объявляет модули»](docs/development.md).
 {%- if ota == "true" %}
 - `prepare` адаптера обновления зовётся один раз перед приёмом образа, а запись сектор не
-  стирает — [«Приём образа: стирание отдельно от записи»](docs/ota.md).
+  стирает — [«Приём образа: стирание отдельно от записи»](docs/hardware.md).
 - Узел OTA держит одного клиента-транспорт и отвечает `Busy` чужому приёму; МК сбрасывается
   только командой `Reboot`, а отказы до стирания остаются до `Transfer::start` —
-  [«Команды: образ приходит через протокол»](docs/ota.md).
+  [«Команды: образ приходит через протокол»](docs/hardware.md).
 - Хвост образа содержит раскладку и версию; узел OTA сверяет отпечаток на `Finish`, а
   сменившаяся раскладка требует перепрошивки `boot` по проводу —
-  [«Подпись OTA-образа»](docs/ota.md).
+  [«Подпись OTA-образа»](docs/hardware.md).
 - Подтверждение образа — не раньше исполнителя, один раз за запуск и не после принятого
   образа; тестовый образ себя не подтверждает —
-  [«Подтверждение образа — в узле OTA, один раз за запуск»](docs/ota.md).
+  [«Подтверждение образа — в узле OTA, один раз за запуск»](docs/hardware.md).
 - Свойства образа объявляет константа `IMAGE` каждого бинарника, а версию из ELF читает
   `cargo xtask`; фич и глобальных символов для этого нет —
-  [docs/modules/app.md](docs/modules/app.md).
+  [crates-cross/app/README.md](crates-cross/app/README.md).
 {%- endif %}
 {%- if ota == "true" and ota_store == "external" %}
 - `EXT_PAGE_SIZE` — одно число на `boot` и `cpu::external`, и стирание драйвера обязано
-  его делить — [«OTA с разделами на внешней флеши»](docs/flash.md).
+  его делить — [«OTA с разделами на внешней флеши»](docs/hardware.md).
 - Bootloader грузит образ мимо `prepare` только по нечитаемому `STATE` или отказу флеша,
   но не на журнале после прочитанной магии —
-  [«Bootloader и внешняя флеш»](docs/ota.md).
+  [«Bootloader и внешняя флеш»](docs/hardware.md).
 {%- endif %}
 {%- if shared_flash == "true" or ota == "true" or config_store == "flash" or external_flash == "true" %}
 - `ThreadModeRawMutex` у мьютексов флеша{% if graph == "true" %} и `local`-слоты узлов графа{% endif %} —
-  одно допущение «один исполнитель», менять вместе — [docs/flash.md](docs/flash.md).
+  одно допущение «один исполнитель», менять вместе — [docs/hardware.md](docs/hardware.md).
 {%- endif %}
 {%- if has_modbus == "true" %}
 - Карта регистров Modbus в допущение «один исполнитель» не входит: у неё свой мьютекс —
-  [«Modbus: одна карта на все узлы `MODBUS_*`»](docs/modules/app.md).
+  [«Modbus: одна карта на все узлы `MODBUS_*`»](crates-cross/app/README.md).
 {%- endif %}
 {%- if swap_paged == "true" %}
 - `SWAP_PAGE_SIZE` — страница обмена крупнее физической, одно число на `boot` и
-  `cpu::flash` — [«Страница раздела — не всегда страница чипа»](docs/flash.md).
+  `cpu::flash` — [«Страница раздела — не всегда страница чипа»](docs/hardware.md).
 {%- endif %}
 {%- if ota == "true" and ota_store != "external" %}
 - `STATE_ERASE_SIZE` — страница сектора `STATE`, одно число на `boot` и приложение —
-  [«Страница раздела — не всегда страница чипа»](docs/flash.md).
+  [«Страница раздела — не всегда страница чипа»](docs/hardware.md).
 {%- endif %}
 {%- if config_store == "flash" %}
 - `CONFIG_ERASE_SIZE` — страница сектора `CONFIG`: литерал в `cpu::flash` и тот же литерал
   в `ASSERT` границ `CONFIG` в `memory.x`, менять только вместе —
-  [«Страница раздела — не всегда страница чипа»](docs/flash.md).
+  [«Страница раздела — не всегда страница чипа»](docs/hardware.md).
 {%- endif %}
 {%- if ota == "true" %}
 - Разделы обновления плата отдаёт нарезанными по символам `memory.x`; узел OTA собирает
-  над ними `domain::ota::Updater` — [docs/ota.md](docs/ota.md).
+  над ними `domain::ota::Updater` — [docs/hardware.md](docs/hardware.md).
 {%- endif %}
 {%- if ota == "true" or config_store == "flash" or config_store == "external" or dma_nc == "true" %}
 - Границы разделов и регионов памяти — символы `memory.x`, читает их только `app::layout`;
   проверки — `ASSERT` в `memory.x`, а не `const`-assert; символы есть в `memory.x` каждого
   бинарника, который их читает —
-  [«Символы раскладки: границы — в `memory.x`, а не в `[env]`»](docs/flash.md).
+  [«Символы раскладки: границы — в `memory.x`, а не в `[env]`»](docs/hardware.md).
 {%- endif %}
 {%- if bank_switch != "" %}
 - `cpu::banks::ensure_single_bank()` — первой строкой {% if ota == "true" %}и в `boot`, и в {% endif %}`cpu::init`,
-  до любого `Flash::new` — [«Банки flash»](docs/flash.md).
+  до любого `Flash::new` — [«Банки flash»](docs/hardware.md).
 {%- endif %}
 {%- if dfu_bank == "true" %}
 - `DFU` — во втором банке: `boot` и `bsp` пишут через `Bank2Region`, символы отсчитаны от
-  начала банка — менять только вместе — [«Банки flash»](docs/flash.md).
+  начала банка — менять только вместе — [«Банки flash»](docs/hardware.md).
 {%- endif %}
 {%- if cache != "" %}
 - `cpu::cache::enable()` — в `cpu::init` сразу за инициализацией HAL; DMA-буфер кладётся в
-  отдельную некешируемую секцию, не в обычный `static` — [«Кэши»](docs/clocks.md).
+  отдельную некешируемую секцию, не в обычный `static` — [«Кэши»](docs/hardware.md).
 {%- endif %}
 {%- if cpu_freq_boost == "true" %}
 - `cpu::clocks::ensure_cpu_freq_boost()` — первой строкой `cpu::init`, до инициализации
-  HAL — [«`CPU_FREQ_BOOST`»](docs/clocks.md).
+  HAL — [«`CPU_FREQ_BOOST`»](docs/hardware.md).
 {%- endif %}
 {%- if has_net == "true" and rng_irq != "" %}
 - Клок блока `RNG` даёт `config()` в `cpu::init`; без него прошивка паникует или виснет;
   генератор наружу из `cpu` не выходит —
-  [«Случайность для криптографии: `getrandom`»](docs/modules/cpu-rng.md).
+  [«Случайность для криптографии: `getrandom`»](crates-cross/cpu/src/rng.rs).
 {%- endif %}
 {%- if protocol == "canopen" %}
 - Буфер объектов CANopen, колбэки стека и сам стек — локальные задачи `domain::canopen`;
@@ -193,50 +193,50 @@ cargo xtask build         # cross: debug + release
 {%- if config == "true" %}
 - Хранилище настроек — `domain::settings` над любым async `NorFlash`, на весь его объём;
   носитель отдаёт плата рычагом `NorFlash`, `Settings::whole` собирается на compose-site
-  узла-потребителя — [docs/flash.md](docs/flash.md).
+  узла-потребителя — [docs/hardware.md](docs/hardware.md).
 {%- endif %}
 - Цикл исполнителя — ручной, в `domain::cpu_load::run`; `#[embassy_executor::main]` вернуть
   нельзя — молча ломается замер загрузки —
-  [«Почему цикл исполнителя в `main` написан руками»](docs/modules/app-cpu-load.md).
+  [«Почему цикл исполнителя в `main` написан руками»](crates-host/domain/src/cpu_load.rs).
 {%- if protocol_link == "true" %}
 - Канал протокола — конкретный тип над рычагом платы; его буферы и порт выбирает `app`,
   модуля-обёртки в `app` нет, обработчик протокола — не порт —
-  [docs/modules/app.md](docs/modules/app.md).
+  [crates-cross/app/README.md](crates-cross/app/README.md).
 {%- endif %}
 {%- if graph == "true" %}
 - `#![allow(dead_code)]` в начале `crates-cross/app/src/graph.rs` — условие `-D warnings`;
   снимать нельзя, пока у графа нет читателей, своей логики в файле нет —
-  [docs/modules/app-graph.md](docs/modules/app-graph.md).
+  [crates-cross/app/src/graph.rs](crates-cross/app/src/graph.rs).
 - Таймауты узла связаны цепочкой «период отметок < таймаут узла < аппаратный минимум
   минус проверка»; новый узел с `watchdog:` встаёт в `const`-assert графа —
-  [«Сторожевой таймер: подключён целиком, но узел наблюдаемый»](docs/watchdog.md).
+  [«Сторожевой таймер: подключён целиком, но узел наблюдаемый»](docs/hardware.md).
 - Сторож взводится в прологе `spawn_all`, а не в `Board::new` —
-  [«Сторожевой таймер: подключён целиком, но узел наблюдаемый»](docs/watchdog.md).
+  [«Сторожевой таймер: подключён целиком, но узел наблюдаемый»](docs/hardware.md).
 {%- elsif ota == "true" %}
 - Сторожа нет ни в `boot`, ни в приложении: зависший до `mark_booted` образ сам не
-  откатится — [«Подтверждение образа — в узле OTA, один раз за запуск»](docs/ota.md).
+  откатится — [«Подтверждение образа — в узле OTA, один раз за запуск»](docs/hardware.md).
 {%- endif %}
 {%- if net_services != "" or has_console == "true" %}
 - Секреты служб и консоли лежат в файлах проекта, которые коммитятся; путь, создание и
-  правило коммита — [«Связь и службы»](docs/services.md).
+  правило коммита — [«Связь и службы»](docs/development.md).
 {%- endif %}
 {%- if has_console == "true" %}
 - Вход в консоль — всегда по паролю, способа без пароля нет —
-  [«Связь и службы»](docs/services.md).
+  [«Связь и службы»](docs/development.md).
 {%- endif %}
 {%- if has_cli == "true" %}
 - Консоль в проекте одна и вместо SSH; поток консоли — рычаг платы, слот `IO` — `local` —
-  [«Связь и службы»](docs/services.md).
+  [«Связь и службы»](docs/development.md).
 {%- endif %}
 - Новую зависимость для `cross` нельзя считать рабочей на тёплом кеше —
-  [«Правила добавления новых зависимостей»](docs/conventions.md).
+  [«Правила добавления новых зависимостей»](docs/development.md).
 - `bsp` не знает `domain`, а входы узлов из полей `Board` заполняет compose-site в `app` —
   [«Адаптеры делятся по одному признаку — нужен ли чип»](docs/architecture.md).
 
 ## Карта документации
 
-[docs/README.md](docs/README.md) — единственный индекс: список файлов и обоснование устройства
-документации. Для репозитория шаблона механика генерации — `MAINTAINING.md`.
+`docs/` — три руководства: `architecture.md` (границы и куда класть код), `hardware.md`
+(тактирование, flash, OTA, сторож, диагностика, распиновка), `development.md` (первый узел, тесты, службы, конвенции); механика шаблона — `MAINTAINING.md`.
 
 ## Перед тем как отчитаться
 

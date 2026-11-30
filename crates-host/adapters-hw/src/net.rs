@@ -10,7 +10,7 @@
     expect(
         clippy::arbitrary_source_item_ordering,
         reason = "фейк — в конце модуля, который он подменяет, перед тестами: \
-                  docs/conventions.md, «Фейки»; модуль `fake` под `cfg(test)` \
+                  docs/development.md, «Фейки»; модуль `fake` под `cfg(test)` \
                   линт пропускает сам, под фичей — нет"
     )
 )]

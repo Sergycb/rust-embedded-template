@@ -50,7 +50,7 @@ jobs:
           workspaces: crates-cross
       - run: rustup target add {{target}}
       # Версия — та же, что в `cargo xtask setup`: от линкера зависит раскладка
-      # образа, и без пина релиз не повторить (docs/conventions.md,
+      # образа, и без пина релиз не повторить (docs/development.md,
       # «Тулчейн запинен»).
       - uses: taiki-e/install-action@86f7a0ffb25f40114606501a311ebcfaf882ea32 # v2 (2.88.0)
         with:
@@ -135,7 +135,7 @@ jobs:
           {
             echo "commit: $GITHUB_SHA"
             # Образ повторяется только по тому же пути проекта —
-            # docs/conventions.md, «Воспроизводимый релиз».
+            # docs/development.md, «Воспроизводимый релиз».
             echo "path: $PWD"
             rustc -vV
             cargo -V

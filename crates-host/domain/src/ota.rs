@@ -47,7 +47,7 @@
 // {%- else %}
 //! (поле `running_version` контекста `OtaCtx`, `crates-cross/app/src/tasks/ota.rs`).
 // {%- endif %}
-//! Подробности — `docs/ota.md`.
+//! Подробности — `docs/hardware.md`.
 
 /// Команды узлу и исходы на них: куски образа, подпись, коды для хоста — см.
 /// модуль.
@@ -293,8 +293,7 @@ pub const fn cmd_parked(clients: usize) -> usize {
 //   фича `supervisor/local-resources` и `unsafe`-блок на каждый
 //   `local`-`static`.
 // {%- if graph == "true" %}
-//   Подробнее — `docs/modules/app-graph.md`, «OTA: узел уже в графе, вам
-//   остаётся канал».
+//   Подробнее — `crates-cross/app/src/graph.rs`.
 // - Без `watchdog:` намеренно — см. `task`.
 // {%- endif %}
 // - `ready` — образ подтверждён (или попытка была): стирания `STATE` при

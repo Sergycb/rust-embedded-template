@@ -1,8 +1,21 @@
-//! Объекты платы: `Board` собирает их из чипа и отдаёт приложению.
+//! Плата: `Board` собирает объекты платы из готового чипа и отдаёт их приложению.
 //!
-//! Границу `bsp` → `app` пересекают только они — рычаги платы
-//! (docs/architecture.md, «`Board` отдаёт рычаги платы, а не периферию и не
-//! протоколы»).
+//! **Точки входа.** [`Board::new`] — единственная сборка: чип потребляется,
+//! второй `Board` из него не собрать. Поля — рычаги под трейтами `ports::Cpu` и
+//! данные о чипе: `cpu_info`, `flash`{% if external_flash == "true" %}, `ext_flash_bus`{% endif %}, по полю на
+//! транспорт (`links`), `ethernet` (только с сетью), `system`{% if graph == "true" %}, `watchdog`{% endif %}. `Peripherals`, выводы и
+//! группы распиновки остаются в чипе.
+//!
+//! **Инварианты.** `Board` generic по `ports::Cpu` и о чипе не знает: ни
+//! `embassy-stm32`, ни раскладки памяти. `new` ничего не запускает и не
+//! настраивает «на будущее»: HAL поднят в `cpu::init`{% if graph == "true" %}, сторож взводится в графе{% endif %}.
+//! `Debug` печатает только `cpu_info`: у драйверов чипа он есть не у всех.
+//!
+//! **Куда смотреть.** `crates-cross/cpu` — что лежит в полях; граница `bsp` →
+//! `app` — `docs/architecture.md`.
+{%- if has_usb == "true" or has_net == "true" %}
+//! Заглушки драйверов чипа — {% if has_usb == "true" %}`cpu::usb`{% endif %}{% if has_usb == "true" and has_net == "true" %}, {% endif %}{% if has_net == "true" %}`cpu::eth`{% endif %}.
+{%- endif %}
 
 
 {%- assign xs = links | split: "," %}
@@ -49,13 +62,13 @@ pub struct Board<C: ports::Cpu> {
 {%- assign parts = f[4] | split: "_" %}
 {%- if f[0] == "uart" %}
     /// UART `{{ f[2] }}` — поток байтов; драйвер — `cpu::com::{{ f[4] }}::Serial`, до
-    /// подключения выводов заглушка (`docs/modules/cpu-com.md`). {% if f[3] == "none" %}Протокола у транспорта
+    /// подключения выводов заглушка (`crates-cross/cpu/src/com.rs`). {% if f[3] == "none" %}Протокола у транспорта
     /// нет: поле ждёт ваш узел.{% else %}Канал протокола {{ f[3] }} над ним строит
     /// `app` — {% if graph == "true" %}в привязке узла в `crates-cross/app/src/graph.rs`{% else %}в задаче `crates-cross/app/src/tasks/{{ f[3] }}.rs`{% endif %}.{% endif %}
     pub {{ f[4] }}: C::{% for part in parts %}{{ part | capitalize }}{% endfor %},
 {%- elsif f[0] == "can" %}
     /// Шина CAN `{{ f[2] }}`{% if f[3] == "canopen" %} под узлом `CANOPEN_{{ f[4] | upcase }}`{% endif %} — драйвер `cpu::can::{{ f[4] }}::Can`, пока проект не
-    /// подставит контроллер своей платы (`docs/modules/cpu-can.md`).
+    /// подставит контроллер своей платы (`crates-cross/cpu/src/can.rs`).
 {%- if f[3] == "canopen" %}
 {%- if graph == "true" %}
     /// Уезжает в узел `CANOPEN_{{ f[4] | upcase }}`: в граф (`fragments:` в `crates-cross/app/src/graph.rs`).
@@ -69,7 +82,7 @@ pub struct Board<C: ports::Cpu> {
 {%- else %}
     /// USB `{{ f[2] }}`: устройство `embassy-usb` (`device`, узел `USB_{{ f[4] | upcase }}`) и
     /// поток CDC (`cdc`) — {% if f[3] == "none" %}протокола у транспорта нет: поток ждёт ваш узел{% else %}под транспортом протокола {{ f[3] }}{% endif %}. Драйвер — заглушка
-    /// чипа, пока проект не подставит USB-блок своей платы (`docs/modules/bsp-usb.md`).
+    /// чипа, пока проект не подставит USB-блок своей платы (`crate::usb`).
     pub {{ f[4] }}: crate::usb::{{ f[4] }}::Usb<C::{% for part in parts %}{{ part | capitalize }}{% endfor %}>,
 {%- endif %}
 {%- endunless %}
@@ -77,7 +90,7 @@ pub struct Board<C: ports::Cpu> {
 {%- if has_net == "true" %}
     /// Сеть: фоновая работа стека `embassy-net` (`runner`, узел `NET`) и стек
     /// (`stack`) — для сокетов транспортов и служб приложения. Устройство —
-    /// заглушка чипа, пока проект не подставит Ethernet (`docs/modules/bsp-ethernet.md`).
+    /// заглушка чипа, пока проект не подставит Ethernet (`crate::ethernet`).
     pub ethernet: crate::ethernet::Net<C::Ethernet>,
 {%- endif %}
     /// Система чипа: перезагрузка (`ports::Reboot`) и причина прошлого сброса.

@@ -1,4 +1,20 @@
-#![doc = include_str!("../../../docs/modules/cpu-rng.md")]
+//! RNG чипа: затравка сетевого стека{% if net_services contains "ssh" %} и случайность для SSH{% endif %}.
+//!
+//! **Точки входа.** `seed` зовёт `cpu::init` и отдаёт 64 бита затравки
+//! `embassy-net`{% if net_services contains "ssh" %}; генератор остаётся бэкендом `getrandom`
+//! (символ `__getrandom_v03_custom`){% else %}; генератор дропается сразу{% endif %}.
+//! **Инварианты.** Клок `RNG` даёт `config()` в `cpu::init`: без него `seed`
+//! паникует или виснет в `Rng::new`. Клок не ниже AHB/16 — иначе блок не
+//! выдаёт слов.
+{%- if net_services contains "ssh" %}
+//! Байты `getrandom` выдаются кусками по [`CHUNK`] под критической секцией;
+//! крейтам на `rand_core` 0.6/0.9 нужна обёртка над `getrandom::fill`.
+{%- endif %}
+{%- if rng_irq != "RNG" %}
+//! Прерывание `{{rng_irq}}` общее с соседним блоком: оба обработчика — в одном
+//! `bind_interrupts!` здесь же, второй с тем же именем линкер отвергнет.
+{%- endif %}
+//! **Куда смотреть.** `config()` в `cpu.rs`, `docs/hardware.md`{% if net_services contains "ssh" %}, `docs/development.md` (SSH){% endif %}.
 {%- if net_services contains "ssh" %}
 
 use core::cell::RefCell;
@@ -32,7 +48,7 @@ type Rng = rng::Rng<'static, RNG>;
 ///
 /// `CriticalSectionRawMutex`, а не неблокирующий: `getrandom` — глобальная
 /// функция, и откуда её позовут, решает чужой крейт. Так этот мьютекс не
-/// входит в допущение «один исполнитель» (`docs/flash.md`).
+/// входит в допущение «один исполнитель» (`docs/hardware.md`).
 static GENERATOR: Mutex<CriticalSectionRawMutex, RefCell<Option<Rng>>> =
     Mutex::new(RefCell::new(None));
 

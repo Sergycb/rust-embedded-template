@@ -26,7 +26,7 @@ use super::load::Sample;
 /// границу — больше интервала — держит `const`-assert ниже. Второе звено, с
 /// другого конца, не здесь:
 /// `WATCHDOG + WATCHDOG_CHECK_EVERY < cpu::wdg::HW_TIMEOUT_MIN_US`
-/// (`docs/watchdog.md`) — его держит `const`-assert в `app/src/graph.rs`, где
+/// (`docs/hardware.md`) — его держит `const`-assert в `app/src/graph.rs`, где
 /// видны оба конца.
 pub const WATCHDOG: Duration = Duration::from_secs(7);
 // {%- endif %}
@@ -58,7 +58,7 @@ const _: () = assert!(
 /// хватает: загрузку дают не значения, а прирост между снимками по модулю 2³²
 /// ([`CpuLoad`](super::load::CpuLoad)). Почему 32 бита и
 /// [`portable_atomic`], а не [`core::sync::atomic::AtomicU32`], —
-/// `docs/modules/app-cpu-load.md`, «Почему `portable_atomic::AtomicU32`».
+/// `crates-host/domain/Cargo.toml`, комментарий к `portable_atomic`.
 pub type SleepTicks = AtomicU32;
 
 /// Тики, проведённые во сне. Пишет [`run`] (цикл исполнителя), читает узел
@@ -100,9 +100,9 @@ pub fn sleep_ticks() -> &'static SleepTicks {
 ///
 /// Бесконечный: вызывается из `main` бинарника вместо `Executor::run`,
 /// единственная причина, по которой `main` не `#[embassy_executor::main]`, —
-/// замер сна (docs/modules/app-cpu-load.md, «Почему цикл исполнителя в `main`
-/// написан руками»). `wait` — ожидание события (`WFE` у прошивки); цикл ждёт
-/// ровно там. `poll` — первым: часы, которыми меряется сон, поднимает
+/// замер сна (см. `//!` модуля `cpu_load`). `wait` — ожидание события (`WFE`
+/// у прошивки); цикл ждёт ровно там. `poll` — первым: часы, которыми меряется
+/// сон, поднимает
 /// `Board::new` в первом же проходе (`embassy_stm32::init`), и до него
 /// `Instant` читать нечем.
 ///

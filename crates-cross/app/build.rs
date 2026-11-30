@@ -146,7 +146,7 @@ fn mqtt_config() {
     if config.user.is_empty() {
         println!(
             "cargo::warning=mqtt.toml: user пуст — cmd/reboot примет любой клиент брокера; \
-             ограничьте доступ ACL (docs/modules/app-mqtt.md)"
+             ограничьте доступ ACL (docs/development.md)"
         );
     }
 {%- endif %}

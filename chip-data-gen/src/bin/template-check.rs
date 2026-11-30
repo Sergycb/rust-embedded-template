@@ -13,7 +13,7 @@
 //! cargo run --manifest-path chip-data-gen/Cargo.toml --bin template-check -- stm32g071rb
 //! ```
 //!
-//! Какой уровень когда — MAINTAINING.md, «Какой уровень когда». Конфигурации
+//! Какой уровень когда — maintenance/MAINTAINING.md, «Какой уровень когда». Конфигурации
 //! идут параллельно (`--jobs`, по умолчанию
 //! [`DEFAULT_JOBS`]), вывод каждой — в свой лог, в консоли — строка на итог.
 //!
@@ -165,11 +165,11 @@ const DOC_PATHS_BUILT_LATER: &[&str] = &[
 const NOT_IN_PROJECT: &[&str] = &[
     "chip-select.rhai",
     "post-script.rhai",
-    "MAINTAINING.md",
+    "maintenance",
     "chip-data",
     "Cargo.lock",
     "crates-host/chip-info/Cargo.lock",
-    "docs/superpowers",
+    "docs/modules",
 ];
 
 /// Секреты, которые `cargo xtask` кладёт в корень проекта (`signing`,
@@ -694,7 +694,7 @@ fn main() -> anyhow::Result<()> {
     // целиком, прежде чем прочитать cargo-generate.toml, а кеш сборки (каталог
     // на полосу, `target-<N>`) дорастает до гигабайтов. Внутри `target/` он
     // однажды кончился «Недостаточно места на диске (os error 112)»
-    // (MAINTAINING.md, «Генерация из локального пути»).
+    // (maintenance/MAINTAINING.md, «Генерация из локального пути»).
     let work_dir = work_dir(&repo_root);
     fs::create_dir_all(&work_dir)
         .with_context(|| format!("создать рабочий каталог {}", work_dir.display()))?;
@@ -1123,7 +1123,7 @@ fn check_one(
             if estimate < ram {
                 bail!(
                     "{}: оценка RAM хука {estimate} байт ниже факта {ram} байт — \
-                     перемерьте RAM_COST в chip-select.rhai (MAINTAINING.md, «Оценка RAM»)",
+                     перемерьте RAM_COST в chip-select.rhai (maintenance/MAINTAINING.md, «Оценка RAM»)",
                     case.label(),
                 );
             }
@@ -1486,8 +1486,8 @@ fn without_actions_expressions(line: &str) -> String {
     out
 }
 
-/// Пути проекта, названные в тексте: в обратных кавычках (`` `docs/flash.md` ``)
-/// и целью ссылки Markdown (`](docs/flash.md)`). Хвост `:строка`, `#якорь` и
+/// Пути проекта, названные в тексте: в обратных кавычках (`` `docs/hardware.md` ``)
+/// и целью ссылки Markdown (`](docs/hardware.md)`). Хвост `:строка`, `#якорь` и
 /// закрывающая пунктуация отрезаются; шаблоны (`<вид>`, `*`, `{…}`) —
 /// не пути, а описание множества, их нечем проверить.
 fn doc_paths(text: &str) -> Vec<&str> {
@@ -2184,16 +2184,16 @@ mod tests {
     /// имя типа и шаблон пути — не путь.
     #[test]
     fn doc_paths_are_named_paths_only() {
-        let text = "см. `docs/flash.md`, `crates-cross/app/src/main.rs:42` и \
-                    [ота](docs/ota.md#откат); `bsp::Board`, `crates-cross/app/src/tasks/<протокол>.rs`, \
-                    `docs/modules/`.";
+        let text = "см. `docs/hardware.md`, `crates-cross/app/src/main.rs:42` и \
+                    [ота](docs/hardware.md); `bsp::Board`, `crates-cross/app/src/tasks/<протокол>.rs`, \
+                    `docs/development.md`.";
         assert_eq!(
             doc_paths(text),
             [
-                "docs/flash.md",
+                "docs/hardware.md",
                 "crates-cross/app/src/main.rs",
-                "docs/modules",
-                "docs/ota.md"
+                "docs/development.md",
+                "docs/hardware.md"
             ]
         );
     }

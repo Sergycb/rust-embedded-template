@@ -738,7 +738,7 @@ fn single_core_suffix_leaves_dual_core_false() {
 /// имени чипа.
 ///
 /// `wb10cc` и `wb15cc` здесь — не для полноты: на них ошиблась прежняя
-/// эвристика по имени (docs/flash.md, «Стёртый флеш: 0xFF, но не везде»).
+/// эвристика по имени (docs/hardware.md, «Стёртый флеш: 0xFF, но не везде»).
 ///
 /// `wb55rg` рядом с ними не для симметрии: без него тест остался бы зелёным и
 /// у реализации «всё семейство WB стирается в ноль», которая сломала бы
@@ -1220,7 +1220,7 @@ fn state_and_config_lengths_are_multiples_of_their_erase_size() {
 /// Списки чипов в `chip-data/` собраны из чип-фич конкретной версии
 /// `embassy-stm32`. Связь «подняли версию — перегенерируйте» до появления
 /// штампа держалась только на памяти мейнтейнера: бот в `crates-cross/Cargo.toml`
-/// шаблона не дотягивается (MAINTAINING.md, «Версии зависимостей: бот сюда не
+/// шаблона не дотягивается (maintenance/MAINTAINING.md, «Версии зависимостей: бот сюда не
 /// дотягивается»), версию поднимают руками, и забытая перегенерация оставила бы
 /// списки от старой — расхождение вылезло бы у пользователя шаблона при генерации.
 ///
@@ -1616,11 +1616,10 @@ fn no_protocol_by_default() {
         "crates-host/domain/src/net.rs",
         "crates-host/adapters-hw/src/net.rs",
         "crates-cross/cpu/src/eth.rs",
-        "docs/modules/bsp-ethernet.md",
+        "crates-cross/bsp/src/ethernet.rs",
         "crates-cross/bsp/src/usb.rs",
         "crates-host/adapters-hw/src/usb.rs",
         "crates-host/domain/src/usb.rs",
-        "docs/modules/bsp-usb.md",
     ] {
         assert!(
             result.deleted.iter().any(|deleted| deleted == path),
@@ -1809,7 +1808,7 @@ fn modbus_master_is_false_without_modbus() {
 }
 
 /// CANopen поверх CAN: хук берёт вид контроллера из таблицы интерфейсов
-/// (имя блока и рецепт в `docs/modules/cpu-can.md` у FDCAN и bxCAN разные) и
+/// (имя блока и рецепт в `crates-cross/cpu/src/can.rs` у FDCAN и bxCAN разные) и
 /// оставляет крейт словаря.
 #[test]
 fn canopen_picks_the_can_controller_of_the_chip() {
@@ -3220,7 +3219,7 @@ fn ota_survives_where_the_app_partition_is_large_enough() {
 /// ищет как «все байты `0xFF`», и состояние страницы определяет по нулевым
 /// маркерам. На L0/L1 свежестёртая страница выглядит «уже закрытой», то есть
 /// хранилище во флеше молча не работает. Тот же класс дефекта, что и с
-/// `embassy-boot` (docs/flash.md, «Стёртый флеш: 0xFF, но не везде»), только у второй
+/// `embassy-boot` (docs/hardware.md, «Стёртый флеш: 0xFF, но не везде»), только у второй
 /// библиотеки.
 ///
 /// У L0/L1 есть внутренняя EEPROM — настройки уходят туда (обёртка
@@ -3614,11 +3613,8 @@ fn ota_and_settings_code_is_kept_only_when_selected() {
     ];
     const SETTINGS: [&str; 1] = ["crates-host/domain/src/settings.rs"];
     // Внутренняя EEPROM — только у L0/L1 и только когда в ней настройки; без
-    // них `cpu::eeprom` и его документация — мусор, до которого не дотянуться.
-    const EEPROM: [&str; 2] = [
-        "crates-cross/cpu/src/eeprom.rs",
-        "docs/modules/cpu-eeprom.md",
-    ];
+    // них `cpu::eeprom` — мусор, до которого не дотянуться.
+    const EEPROM: [&str; 1] = ["crates-cross/cpu/src/eeprom.rs"];
     const FLASH: &str = "crates-host/flash-page";
     // (чип, ответы, OTA вырезана, настройки вырезаны, flash-page вырезан)
     type Case<'a> = (&'a str, &'a [(&'a str, &'a str)], bool, bool, bool);
@@ -3688,7 +3684,7 @@ fn ota_and_settings_code_is_kept_only_when_selected() {
 /// (`ports::link`) — только протоколам, которые им пользуются.
 #[test]
 fn watchdog_and_link_port_follow_the_choices() {
-    const WDG: [&str; 2] = ["crates-cross/cpu/src/wdg.rs", "docs/modules/cpu-wdg.md"];
+    const WDG: [&str; 1] = ["crates-cross/cpu/src/wdg.rs"];
     const LINK: &str = "crates-host/ports/src/link.rs";
     // (чип, ответы, сторож удалён, канал удалён)
     type Case<'a> = (&'a str, &'a [(&'a str, &'a str)], bool, bool);
@@ -4537,7 +4533,7 @@ fn rng_files_stay_only_for_network_interfaces() {
     // (чип, ответы, удалены ли файлы)
     type RngCase<'a> = (&'a str, &'a [(&'a str, &'a str)], bool);
     let ast = compile_script();
-    let files = ["crates-cross/cpu/src/rng.rs", "docs/modules/cpu-rng.md"];
+    let files = ["crates-cross/cpu/src/rng.rs"];
     let deleted = |suffix: &str, preset: &[(&str, &str)]| {
         let result = run_cascade_with(&ast, suffix, preset).expect("каскад не должен падать");
         files
@@ -4574,11 +4570,7 @@ fn rng_files_stay_only_for_network_interfaces() {
         ),
     ];
     for (suffix, preset, gone) in cases {
-        assert_eq!(
-            deleted(suffix, preset),
-            vec![gone; 2],
-            "{suffix} {preset:?}"
-        );
+        assert_eq!(deleted(suffix, preset), vec![gone], "{suffix} {preset:?}");
     }
 }
 
@@ -5402,7 +5394,7 @@ fn protocols_that_do_not_fit_are_marked() {
 }
 
 /// Версии, закреплённые ради воспроизводимого релиза и стабильного CI,
-/// записаны в нескольких файлах (docs/conventions.md, «Тулчейн запинен»):
+/// записаны в нескольких файлах (docs/development.md, «Тулчейн запинен»):
 /// rustc — в `rust-toolchain.toml` и образах `rust:` GitLab, `flip-link` — в
 /// `setup` и обоих CI, `rumdl`/`lychee` — в `setup` и джобах документации.
 /// Поднятая в одном месте версия молча развела бы CI с локальным прогоном.

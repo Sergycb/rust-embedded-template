@@ -32,7 +32,7 @@ defmt-rtt = { workspace = true }
 embassy-executor = { workspace = true }
 # Паникёр — от `embedded-test` (фича `panic-handler`), а `panic-probe` здесь
 # нет, в отличие от `app`: почему — tests/test.rs. «Ровно один
-# `#[panic_handler]`» — на бинарник, а не на workspace (docs/diagnostics.md).
+# `#[panic_handler]`» — на бинарник, а не на workspace (docs/hardware.md).
 embedded-test = { workspace = true, features = ["panic-handler"] }
 # Отметка времени у строк лога — как у `app` (см. crates-cross/Cargo.toml).
 embassy-time = { workspace = true, features = ["defmt-timestamp-uptime-ms"] }

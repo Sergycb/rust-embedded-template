@@ -38,7 +38,7 @@ OTA или раздел настроек, которые на чип не пом
 `--define rust_lib=…`): без доступа к этому репозиторию проект не соберётся ни
 локально, ни в CI, если источник приватный; публичному зеркалу доступ не нужен.{% if ci == "github" %}
 Приватному источнику в `.github`-джобах нужен секрет `RUST_LIB_TOKEN` (см.
-[docs/testing.md](docs/testing.md), «Что проверяет CI»).{% elsif ci == "gitlab" %} Приватному источнику в
+[docs/development.md](docs/development.md)).{% elsif ci == "gitlab" %} Приватному источнику в
 `.gitlab-ci.yml` нужен `RUST_LIB_TOKEN` и шаг `insteadOf` — шаблон его не
 добавляет.{% endif %}{% if external_flash == "true" %} Драйвер внешней
 флеши `w25q` — git-крейт из [hw-drivers]({{hw_drivers}}), адрес — по тому же
@@ -73,9 +73,9 @@ cargo run -p app                    # прошить приложение и с�
 который сообщает о старте и ждёт, и узел `CPU_LOAD`, который меряет загрузку
 процессора. Это каркас: оба уже стоят в графе под сторожем, и дописывать
 свою работу вы будете внутрь `HEARTBEAT`, а не с нуля. Загрузку же читать уже вам:
-`CPU_LOAD` только публикует процент (`docs/modules/app-cpu-load.md`).
+`CPU_LOAD` только публикует процент (`crates-host/domain/src/cpu_load.rs`).
 {%- else %} спавнит задачи: замер загрузки процессора `CPU_LOAD`, который
-пишет процент в лог (`docs/modules/app-cpu-load.md`), и узлы проекта —
+пишет процент в лог (`crates-host/domain/src/cpu_load.rs`), и узлы проекта —
 `tasks::spawn_all` (`crates-cross/app/src/tasks.rs`, подмодуль на задачу над
 `domain::*::task`). Сторожа и перезапусков нет: узлы не падают, а зависший
 остаётся зависшим.
@@ -83,13 +83,13 @@ cargo run -p app                    # прошить приложение и с�
 
 Цикл исполнителя в `main` приложения поднят руками, а не макросом
 `#[embassy_executor::main]`, — ради того самого измерения
-(`docs/modules/app-cpu-load.md`).
+(`crates-host/domain/src/cpu_load.rs`).
 
 Наполнять проект — в таком порядке:
 
 | Что | Где | Зачем |
 |---|---|---|
-| Распиновка платы | `crates-cross/cpu/src/wiring.rs` | `assign_resources!` разложит `Peripherals` по именованным группам — из них `cpu` соберёт драйверы; наружу уходит не периферия, а объект платы под трейтом (`docs/resources.md`) |
+| Распиновка платы | `crates-cross/cpu/src/wiring.rs` | `assign_resources!` разложит `Peripherals` по именованным группам — из них `cpu` соберёт драйверы; наружу уходит не периферия, а объект платы под трейтом (`docs/hardware.md`) |
 {%- capture app_mods %}{% if net_services != "" %}, `net`{% endif %}{% if graph == "true" %}, `graph.rs`{% else %}, `tasks`{% endif %}{% endcapture %}
 | Сборка адаптеров | `crates-cross/app/src/` ({{ app_mods | remove_first: ", " }}) | типы и буферы каналов протоколов и служб{% if ota == "true" or config == "true" %}; {% if ota == "true" %}адаптер обновления{% if config == "true" %} и {% endif %}{% endif %}{% if config == "true" %}хранилище настроек{% endif %} над кусками флеша платы — их тип назван прямо во входе узла{% endif %} |
 {%- if graph == "true" %}
@@ -112,10 +112,9 @@ cargo run -p app                    # прошить приложение и с�
 {%- endif %}
 
 Первый свой узел — от модуля в `domain` до {% if graph == "true" %}записи в графе{% else %}модуля задачи в `app`{% endif %} и теста на хосте —
-по шагам в `docs/first-node.md`.
+по шагам в `docs/development.md`.
 
-{% if graph == "true" %}Граф и модули{% else %}Модули{% endif %} `cpu` и `bsp` уже содержат рабочие примеры в doc-комментариях и в `docs/` — с
-объяснением, почему выбрана именно эта библиотека, а не соседняя.
+{% if graph == "true" %}Граф и модули{% else %}Модули{% endif %} `cpu` и `bsp` уже содержат рабочие примеры в doc-комментариях.
 
 `cpu::init()` — единственное место, где начинается владение железом: он поднимает
 HAL и отдаёт `Cpu`. `Board::new(cpu)` раскладывает его по полям, а наружу плата
@@ -129,7 +128,7 @@ HAL и отдаёт `Cpu`. `Board::new(cpu)` раскладывает его п�
 
 Сторож (`board.watchdog`) отдаётся собранным, но не запущенным; запускает его
 инициализатор блока `watchdog:` в самом графе (`= board.watchdog.arm()`), и
-забыть запуск компилятор не даст. Почему так — `docs/watchdog.md`.
+забыть запуск компилятор не даст. Почему так — `docs/hardware.md`.
 {%- endif %}
 
 ## Структура проекта
@@ -164,7 +163,7 @@ HAL и отдаёт `Cpu`. `Board::new(cpu)` раскладывает его п�
 │   ├── xtask/             # Единая точка входа для сборки, проверок и тестов
 │   └── chip-info/         # Справочник по чипу (`cargo xtask pins`), свой workspace
 ├── Cargo.toml            # Корневой workspace: все крейты crates-host/, кроме chip-info
-├── docs/                 # «Почему так» по темам; оглавление — docs/README.md
+├── docs/                 # три руководства: архитектура, железо, разработка
 │
 └── crates-cross/         # Отдельный workspace, аппаратная часть (thumbv7em-none-eabihf и т.п.)
     ├── .cargo/config.toml # target, раннер probe-rs, [env]: числа раскладки для компилятора
@@ -183,25 +182,25 @@ path-зависимостью; почему границы такие — [docs/
 ## Архитектура и когда что применять
 
 Границы `domain`/`cross`, слои, «куда класть код», адаптеры и порты, `chip-info` и
-`pins` — [docs/architecture.md](docs/architecture.md). Настройки во flash —
-[docs/flash.md](docs/flash.md){% if ota == "true" %}, обновление прошивки и подпись образа —
-[docs/ota.md](docs/ota.md){% endif %}, выпуск релиза по тегу — [docs/conventions.md](docs/conventions.md).
+`pins` — [docs/architecture.md](docs/architecture.md). Настройки во flash{% if ota == "true" %},
+обновление прошивки и подпись образа{% endif %} — [docs/hardware.md](docs/hardware.md),
+выпуск релиза по тегу — [docs/development.md](docs/development.md).
 
 ## Трёхэтапное тестирование
 
 Этапы `host`, `target` и `host-target`, граница между ними и то, что из этого запускает CI —
-[docs/testing.md](docs/testing.md).
+[docs/development.md](docs/development.md).
 
 {%- if interface != "none" %}
 
 ## Связь и службы
 
-Протокол, транспорты, REST, SSH, консоль и MQTT — [docs/services.md](docs/services.md).
+Протокол, транспорты, REST, SSH, консоль и MQTT — [docs/development.md](docs/development.md).
 {%- endif %}
 
 ## Тактирование: дамп при старте и контракт платы
 
-Дамп частот, `EXPECTED_SYS_HZ`, кэши и пороги — [docs/clocks.md](docs/clocks.md).
+Дамп частот, `EXPECTED_SYS_HZ`, кэши и пороги — [docs/hardware.md](docs/hardware.md).
 
 ## Команды `xtask`
 
@@ -247,8 +246,7 @@ probe-rs erase --chip {{chip}} --connect-under-reset              # снять �
 `build` не только собирает: он печатает, сколько release-образ занимает от раздела, в
 который линкуется (`app: 12.8 KiB из 128.0 KiB {% if ota == "true" %}ACTIVE{% else %}FLASH{% endif %} (10.0%)`){% if ota == "true" %}, кладёт рядом с ELF сырой
 `app.bin` для доставки по OTA и создаёт при первой сборке
-ключевую пару и подписывает образ (почему одной сборкой — docs/ota.md, «Подпись
-OTA-образа»){% endif %}.
+ключевую пару и подписывает образ (почему одной сборкой — `docs/hardware.md`){% endif %}.
 
 ### `pins`: справочник по чипу
 
@@ -287,9 +285,9 @@ FDCAN свои `IT0`/`IT1`, а у `SPI` и таймеров их нет вовс
 ## Что происходит при падении
 
 Паникёр по профилю, регион `PANIC`, причина сброса и что делать с зависшей платой —
-[docs/diagnostics.md](docs/diagnostics.md).
+[docs/hardware.md](docs/hardware.md).
 
 ## Инструменты и зависимости
 
 Что ставит `cargo xtask setup`, ручные инструменты, проверки документации и обновление
-зависимостей — [docs/conventions.md](docs/conventions.md).
+зависимостей — [docs/development.md](docs/development.md).

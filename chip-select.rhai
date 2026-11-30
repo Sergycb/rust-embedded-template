@@ -12,7 +12,7 @@
 //   cargo run --manifest-path chip-data-gen/Cargo.toml
 // при обновлении embassy-stm32 в crates-cross/Cargo.toml (штамп версий —
 // шапка chip-data/chips.rhai), stm32-metapac или локально установленной версии
-// probe-rs-tools — MAINTAINING.md, «Когда перегенерировать данные».
+// probe-rs-tools — maintenance/MAINTAINING.md, «Когда перегенерировать данные».
 //
 // Порядок блоков (разделители `// ==== N.` ниже; порядок исполнения важен):
 //  1. Функции (без `variable::set`) и пороги раскладки
@@ -61,7 +61,7 @@ fn family_table() {
     // CM4 — банк 2; см. `H7Core` в chip-data-gen), но ядро это не
     // останавливает: оно стартует в стёртую память. Бит второго ядра (BCM4
     // для CM7, BCM7 для CM4) снимают через STM32CubeProgrammer — шаблон
-    // этого не делает (docs/flash.md, «Память второго ядра»). У STM32WL54/55
+    // этого не делает (docs/hardware.md). У STM32WL54/55
     // наоборот: CPU2 (CM0+) по умолчанию не стартует, пока CPU1 явно не
     // выставит `PWR_CR4.C2BOOT` —
     // там «остаётся в сбросе» после сгенерированной прошивки верно как есть.
@@ -748,7 +748,7 @@ variable::set("rust_lib_rev", rust_lib_rev);
 // Перевод строки для корневого Cargo.toml: Liquid в корневом workspace живёт в
 // `#`-комментариях, и рабочую строку с `{{rust_lib}}` там иначе не получить —
 // `#{{newline}}строка` в шаблоне комментарий, а после рендера — `#` и строка
-// (MAINTAINING.md, «Значение в корневом workspace»).
+// (maintenance/MAINTAINING.md, «Значение в корневом workspace»).
 variable::set("newline", "\n");
 
 // ==== 3. Таблицы chip-data/ =================================================
@@ -787,7 +787,7 @@ const BANK_MODE = bank_mode_data::BANK_MODE;
 
 // Чипы, у которых раскладка однобанковая, а с завода флеш двухбанковый (G0B/G0C,
 // G4 cat3, L4+, L5): режим переключает сама прошивка (crates-cross/cpu/src/banks.rs,
-// docs/flash.md). Значение — вариант регистров option bytes.
+// docs/hardware.md). Значение — вариант регистров option bytes.
 import "chip-data/bank_switch" as bank_switch_data;
 const BANK_SWITCH = bank_switch_data::BANK_SWITCH;
 
@@ -802,7 +802,7 @@ const BANK_SWITCH = bank_switch_data::BANK_SWITCH;
 // полутора тысячами строк.
 //
 // Значение приходит из метаданных, а НЕ выводится из имени чипа: ровно на
-// такой эвристике уже ошибся признак erase_zero (docs/flash.md, «Стёртый
+// такой эвристике уже ошибся признак erase_zero (docs/hardware.md, «Стёртый
 // флеш: 0xFF, но не везде»), и повторять это не надо.
 import "chip-data/watchdog" as watchdog_data;
 const WATCHDOG = watchdog_data::WATCHDOG;
@@ -810,11 +810,11 @@ const WATCHDOG = watchdog_data::WATCHDOG;
 // Чипы с option byte CPU_FREQ_BOOST (STM32H723/725/730/733/735, RM0468): без
 // него потолок ядра на VOS0 — 520 МГц, с ним — 550 МГц. Признак — блок PWR
 // версии h7rm0468 в метаданных, по нему же embassy-stm32 выбирает предел
-// частоты. Таким чипам `cpu` получает `ensure_cpu_freq_boost()` (docs/clocks.md).
+// частоты. Таким чипам `cpu` получает `ensure_cpu_freq_boost()` (docs/hardware.md).
 import "chip-data/cpu_freq_boost" as boost_data;
 const CPU_FREQ_BOOST = boost_data::CPU_FREQ_BOOST;
 
-// Кэши, которые `cpu` включает сам (`cpu::cache::enable()`, docs/clocks.md):
+// Кэши, которые `cpu` включает сам (`cpu::cache::enable()`, docs/hardware.md):
 // теги через пробел — `icen`/`dcen` (кэши акселератора флеша, биты FLASH_ACR),
 // `icache` (блок ICACHE). Из метаданных stm32-metapac, не из имени чипа. Кэши
 // ядра Cortex-M7 (`scb`) добавляются ниже по `cpu`: ядро уже выбрано каскадом.
@@ -824,7 +824,7 @@ const CACHE = cache_data::CACHE;
 // Флаги сброса `RCC`: у чипа — версия регистров `RCC`, у версии — регистр с
 // `RMVF` (`csr`, `csr2` у C0, `rsr` у H5/H7) и пары `поле[,поле]:Причина` в
 // порядке проверки. По ним `cpu::System::take_cause` читает причину сброса
-// (docs/diagnostics.md). Запись есть у каждого чипа: генератор без неё падает.
+// (docs/hardware.md). Запись есть у каждого чипа: генератор без неё падает.
 import "chip-data/reset" as reset_data;
 const RESET = reset_data::RESET;
 const RESET_REGS = reset_data::RESET_REGS;
@@ -840,7 +840,7 @@ import "chip-data/instances" as instances_data;
 const INSTANCES = instances_data::INSTANCES;
 
 // Аппаратный RNG: [прерывание, клок, источник] — по ним `cpu` заводит
-// `cpu::rng` и даёт блоку клок в конфиге HAL (docs/modules/cpu-rng.md). Чипа
+// `cpu::rng` и даёт блоку клок в конфиге HAL (crates-cross/cpu/src/rng.rs). Чипа
 // нет в таблице — RNG у него нет или источник клока не проверен.
 import "chip-data/rng" as rng_data;
 const RNG = rng_data::RNG;
@@ -1022,7 +1022,7 @@ const PROTOCOL_TEXT = #{
 // проекта, байт. Числа замерены, а не выведены: строка `ram:` из `cargo xtask
 // build` по случаям `template-check`, стоимость части — разность пары сборок
 // «с ней / без неё» на одном чипе, из нескольких чипов — наибольшая. Как
-// перемерить — MAINTAINING.md, «Оценка RAM». Оценку проверяет `template-check`:
+// перемерить — maintenance/MAINTAINING.md, «Оценка RAM». Оценку проверяет `template-check`:
 // у каждого случая она не ниже факта.
 const RAM_COST = #{
     // Без OTA, настроек, графа и транспортов: stm32f407ve ota=no graph=no — 1344
@@ -1100,7 +1100,7 @@ const RAM_COST = #{
 // форматирование паники. Ошибка в меньшую сторону не тихая: под flip-link
 // переполнение стека — HardFault, а не порча статиков.
 //
-// Замер закраской на плате (MAINTAINING.md, «Оценка RAM»), STM32H743ZI, граф,
+// Замер закраской на плате (maintenance/MAINTAINING.md, «Оценка RAM»), STM32H743ZI, граф,
 // без транспортов, минута работы: без OTA — 576 байт, с OTA (internal) — 2352
 // (release; dev-профиль — 2336). Разницу даёт один кадр: `poll` задачи узла OTA
 // — 2040 байт. Базовый резерв — 1024 (576 с запасом; больше — и Modbus по UART
@@ -1118,7 +1118,7 @@ const STACK_EXTRA = #{ ota: 3072, ssh: 40960 };
 // RAM, на которой `STACK_RESERVE` (замерен на H7, на ядрах M0 кадры другие) уже
 // решает, хватит ли стека: у чипов до 8 KiB (L0, F0, C0, младшие F1/G0) хук
 // предупреждает, сколько стеку остаётся, и просит проверить прошивку на плате.
-// Ссылается сообщение на docs/diagnostics.md проекта: MAINTAINING.md в проект не едет.
+// Ссылается сообщение на docs/hardware.md проекта: maintenance/MAINTAINING.md в проект не едет.
 const SMALL_RAM = 8192;
 
 // ==== 5. Отсев чипов и каскад ===============================================
@@ -1363,7 +1363,7 @@ variable::set("watchdog_peripheral", if WATCHDOG.contains(suffix) { WATCHDOG[suf
 // `cpu::wdg` поправляет таймаут в цепочке; заморозка IWDG при остановленном ядре —
 // её dev-сборка ставит при взводе. Ключ — самый длинный префикс, как в
 // family_table(). У `IWDG2` (ядро CM4 двухъядерных H7) бита заморозки в
-// `stm32-metapac` нет — заморозки нет (docs/watchdog.md).
+// `stm32-metapac` нет — заморозки нет (docs/hardware.md).
 let watchdog_family = ();
 for row in watchdog_family_table() {
     if suffix.starts_with(row[0]) {
@@ -1451,7 +1451,7 @@ if !MEMORY_LAYOUT.contains(suffix) {
 // Стёртая страница читается 0x00, а не 0xFF: от этого зависят фича
 // `flash-erase-zero` у `embassy-boot` и раздел настроек (см. `plan`). Признак —
 // `erase_value` из метаданных (поле `erase_zero` в MEMORY_LAYOUT), а НЕ имя чипа:
-// эвристика по `l0`/`l1` пропускала WB10CC/WB15CC — docs/flash.md, «Стёртый
+// эвристика по `l0`/`l1` пропускала WB10CC/WB15CC — docs/hardware.md, «Стёртый
 // флеш: 0xFF, но не везде».
 let erase_zero = MEMORY_LAYOUT[suffix]["erase_zero"] == "true";
 variable::set("erase_zero", if erase_zero { "true" } else { "false" });
@@ -1900,7 +1900,7 @@ if ram_limit != () {
     if ram_limit <= SMALL_RAM {
         let left = if ram_limit > need { ram_limit - need } else { 0 };
         print("Внимание: у " + chip_name + " RAM " + kib(ram_limit) + ", стеку остаётся около " + left
-            + " байт, а глубина стека шаблона замерена только на H7 (резерв " + stack + " байт) — проверьте прошивку на плате (docs/diagnostics.md, «Чего здесь нет»)");
+            + " байт, а глубина стека шаблона замерена только на H7 (резерв " + stack + " байт) — проверьте прошивку на плате (docs/hardware.md)");
     }
 }
 
@@ -2130,7 +2130,7 @@ if variable::is_set("swap_buffer") {
         print("Настройки — во внутренней EEPROM чипа: флеш под них не тратится");
     } else if config && store == "external" {
         print("Настройки — на внешней флеши W25Q: подставьте шину с выводами платы в crates-cross/cpu/src/external.rs");
-        print("  (пока там заглушка cpu::external::Bus — проект собирается, настройки не сохраняются; docs/modules/cpu-external.md)");
+        print("  (пока там заглушка cpu::external::Bus — проект собирается, настройки не сохраняются; crates-cross/cpu/src/external.rs)");
     }
     variable::set("swap_buffer", m["swap_buffer"]);
     // `page_size` — страница обмена embassy-boot (`PAGE_SIZE`, `SWAP_PAGE_SIZE`
@@ -2230,7 +2230,7 @@ if variable::is_set("swap_buffer") {
         panic_section = [
             "",
             "/* Сюда пишет panic-persist (паникёр release-профиля) — по голым */",
-            "/* адресам, без секции: секция здесь ломает flip-link, см. docs/diagnostics.md. */",
+            "/* адресам, без секции: секция здесь ломает flip-link, см. docs/hardware.md. */",
             "_panic_dump_start = ORIGIN(PANIC);",
             "_panic_dump_end   = ORIGIN(PANIC) + LENGTH(PANIC);",
         ];
@@ -2244,7 +2244,7 @@ if variable::is_set("swap_buffer") {
     if variable::get("dma_nc") == "true" {
         dma_sections = [
             "",
-            "/* Буферы DMA при включённом кэше данных ядра: cpu::dma_nc, docs/clocks.md. */",
+            "/* Буферы DMA при включённом кэше данных ядра: cpu::dma_nc, docs/hardware.md. */",
             "SECTIONS",
             "{",
             "    .dma_nc (NOLOAD) : ALIGN(4)",
@@ -2579,12 +2579,8 @@ if variable::get("graph") != "true" {
     // Сторож запускает блок `watchdog:` графа; без графа его некому взводить, а
     // `Board` поля сторожа не имеет.
     file::delete("crates-cross/cpu/src/wdg.rs");
-    file::delete("docs/modules/cpu-wdg.md");
     // Узел `HEARTBEAT` спавнит только граф, и сторожа без графа нет.
     file::delete("crates-host/domain/src/heartbeat.rs");
-    file::delete("docs/watchdog.md");
-    // Документация `graph.rs`; общее для крейта `app` — в `docs/modules/app.md`.
-    file::delete("docs/modules/app-graph.md");
 } else {
     // С графом узлы спавнит он (`fragments:`), модули задач без графа не нужны.
     file::delete("crates-cross/app/src/tasks.rs");
@@ -2735,8 +2731,8 @@ variable::set("ports_async", if on.modbus || on.protobuf || on.canopen || has.ca
 // протокола. Без Modbus и protobuf транспорту нечего оборачивать (CANopen берёт
 // шину CAN как есть).
 variable::set("protocol_link", if on.modbus || on.protobuf { "true" } else { "false" });
-// Виды транспортов с каналом протокола через запятую — для документации
-// (`docs/modules/bsp-*.md`).
+// Виды транспортов с каналом протокола через запятую — для условных
+// комментариев в `crates-host/host-target-tests/src/lib.rs`.
 let link_kinds = [];
 for link in links {
     if (link.protocol == "modbus" || link.protocol == "protobuf") && !link_kinds.contains(link.kind) {
@@ -2765,12 +2761,10 @@ if on.modbus && !master {
 // `cpu::com` не объявлен, и файл остался бы мусором с Liquid внутри.
 if !has.uart {
     file::delete("crates-cross/cpu/src/com.rs");
-    file::delete("docs/modules/cpu-com.md");
 }
 // То же для CAN: модуль шины и его документация — только с транспортом can.
 if !has.can {
     file::delete("crates-cross/cpu/src/can.rs");
-    file::delete("docs/modules/cpu-can.md");
 }
 // Стек протокола целиком — порт, адаптер, узел и крейт (`proto` — схема
 // protobuf с генерацией в `build.rs`, `canopen` — словарь объектов) — только в
@@ -2851,7 +2845,6 @@ if variable::get("ota") != "true" {
     file::delete("crates-host/domain/src/ota");
     // Подпись образа в `xtask` и описание OTA.
     file::delete("crates-host/xtask/src/signing.rs");
-    file::delete("docs/ota.md");
 }
 if variable::get("settings_port") != "true" {
     file::delete("crates-host/domain/src/settings.rs");
@@ -2900,7 +2893,6 @@ if !mem_flash {
 if !has.usb {
     file::delete("crates-cross/bsp/src/usb.rs");
     file::delete("crates-cross/cpu/src/usb.rs");
-    file::delete("docs/modules/bsp-usb.md");
     file::delete("crates-host/adapters-hw/src/usb.rs");
     file::delete("crates-host/domain/src/usb.rs");
 }
@@ -2909,7 +2901,6 @@ if !has.usb {
 if !has.tcp && !has.udp {
     file::delete("crates-cross/bsp/src/ethernet.rs");
     file::delete("crates-cross/cpu/src/eth.rs");
-    file::delete("docs/modules/bsp-ethernet.md");
     file::delete("crates-host/adapters-hw/src/net.rs");
     // Крейта `adapters-logic` без сети может не быть вовсе (удалён выше).
     if adapters_logic {
@@ -2920,7 +2911,6 @@ if !has.tcp && !has.udp {
 // RNG — только с tcp/udp и только если он есть у чипа (`rng_irq` не пуст).
 if rng[0] == "" || (!has.tcp && !has.udp) {
     file::delete("crates-cross/cpu/src/rng.rs");
-    file::delete("docs/modules/cpu-rng.md");
 }
 // Узлы сетевых служб — только выбранных. Сведения об устройстве
 // (`domain::device`) читают PROTOBUF, HTTP, SSH и MQTT.
@@ -2944,7 +2934,6 @@ if !services.contains("mqtt") {
     file::delete("crates-host/domain/src/mqtt.rs");
     file::delete("crates-host/domain/src/mqtt");
     file::delete("crates-cross/app/build");
-    file::delete("docs/modules/app-mqtt.md");
 }
 if !on.protobuf && services.len() == 0 && !has_cli {
     file::delete("crates-host/domain/src/device.rs");
@@ -3003,7 +2992,6 @@ if variable::get("config_store") != "eeprom" {
 // флеша есть только в этой ветке (`pub mod eeprom;` в lib.rs).
 if variable::get("config_store") != "eeprom" {
     file::delete("crates-cross/cpu/src/eeprom.rs");
-    file::delete("docs/modules/cpu-eeprom.md");
 }
 // Обёртки над железом без чипа (`adapters-hw`): USB, сеть, EEPROM и фейки —
 // флеш в памяти тестам OTA и настроек. Нет ни одной — нет и крейта; член
@@ -3020,7 +3008,6 @@ if !adapters_hw {
 // мусором с Liquid внутри; рецепт подключения — вместе с ним.
 if variable::get("external_flash") != "true" {
     file::delete("crates-cross/cpu/src/external.rs");
-    file::delete("docs/modules/cpu-external.md");
 }
 
 // Подмодули bootloader'а под ответы — по той же причине: `mod` в

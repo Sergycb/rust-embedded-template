@@ -11,7 +11,7 @@ workspace = true
 [features]
 # Не запускать сторож перед прыжком в образ. Нужна тестам на плате: `cargo
 # xtask test target` собирает bootloader с ней (`target-tests` кормить сторож не
-# умеют); руками — для отладки bootloader'а и раннего старта (docs/watchdog.md).
+# умеют); руками — для отладки bootloader'а и раннего старта (docs/hardware.md).
 # Релиз и `cargo xtask build` её не включают.{% if graph != "true" %} Сторожа в
 # bootloader'е этого проекта нет вовсе, и фича ничего не меняет.{% endif %}
 no-watchdog = []
@@ -22,7 +22,7 @@ harness = false
 
 [dependencies]
 # Boot намеренно не получает release-транспорт defmt (UART без пробника,
-# см. docs/modules/app.md): у него нет embassy-executor и
+# см. crates-cross/app/README.md): у него нет embassy-executor и
 # Spawner'а под фоновую drain-задачу, а единственная диагностическая строка
 # перед прыжком в прошивку не стоит того, чтобы тянуть ради неё в bootloader
 # целый UART-стек. Здесь только RTT.

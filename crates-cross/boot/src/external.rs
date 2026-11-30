@@ -58,8 +58,8 @@ pub(crate) fn take(handle: cpu::external::ExtFlash) -> ExtFlashState {
 /// Строгий `BootLoader::prepare`: зовётся, когда проверка нового образа
 /// (`signature::screen`) прочитала `STATE`, — обмен запрошен, идёт или его
 /// нет, и ошибка флеши посреди него кончается паникой и сбросом, а не прыжком
-/// в наполовину переписанный `ACTIVE` (docs/ota.md, «Bootloader и внешняя
-/// флеш»). `STATE` второй раз не читается: удачная проверка уже показала, что
+/// в наполовину переписанный `ACTIVE` (docs/hardware.md). `STATE` второй раз
+/// не читается: удачная проверка уже показала, что
 /// он читается, а повторное чтение, отказав, отправило бы bootloader в `ACTIVE`
 /// посреди обмена.
 pub(crate) fn prepare<ACTIVE: NorFlash, DFU: NorFlash, STATE: NorFlash>(

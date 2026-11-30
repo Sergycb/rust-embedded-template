@@ -93,7 +93,7 @@ pub fn spawn(
     // `confirmed` — из свойств образа бинарника{% if test_image == "true" %}: тестовый
     // `test-ota` начинает «уже подтверждённым» и `mark_booted` не
     // зовёт, следующий сброс его откатывает (`cargo xtask test host-target`,
-    // docs/ota.md){% endif %}. В задачу — только два
+    // docs/hardware.md){% endif %}. В задачу — только два
     // поля, а не `image` целиком: аргументы задачи и есть её слоты, и текст
     // версии узлу OTA ни к чему.
     let token = task(firmware, image.version, image.confirmed);

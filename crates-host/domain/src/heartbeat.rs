@@ -24,7 +24,7 @@ use embassy_time::{Duration, Ticker};
 /// переживают его без ложного «узел перестал отмечаться». Нижнюю границу —
 /// больше периода — держит `const`-assert ниже, второе звено цепочки, с
 /// таймаутом железа, — `const`-assert в `crates-cross/app/src/graph.rs`
-/// (`docs/watchdog.md`).
+/// (`docs/hardware.md`).
 pub const WATCHDOG: Duration = Duration::from_secs(7);
 
 /// Период холостого цикла — он же период отметок у сторожа.
@@ -89,7 +89,7 @@ supervisor::supervisor_fragment! {
 /// Что дальше: добавьте в цикл веток под свою работу, узлу — `deps:` (порядок
 /// старта), `inbox:` (очередь событий — ещё один источник в гонке такта),
 /// `resources:` (состояние, которое живёт дольше прогона задачи) — всё это
-/// описано в `docs/modules/app-graph.md`.
+/// описано в `crates-cross/app/src/graph.rs`.
 pub async fn task(ctx: HeartbeatCtx<'_>) {
     info!("heartbeat: узел запущен");
     let mut ticker = Ticker::every(IDLE_PERIOD);

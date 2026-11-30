@@ -10,6 +10,6 @@ extend-exclude = ["chip-data/"]
 # HSI — внутренний высокочастотный генератор RCC, а не «HIS».
 HSI = "HSI"
 # {%- if net_services contains "mqtt" %}
-# Mosquitto — брокер MQTT (docs/modules/app-mqtt.md), а не «mosquito».
+# Mosquitto — брокер MQTT (crates-cross/app/src/net.rs), а не «mosquito».
 Mosquitto = "Mosquitto"
 # {%- endif %}
