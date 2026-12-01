@@ -44,6 +44,10 @@ ignore = [
 	# как раз копируется, поэтому исключается поимённо: `[conditional]` ниже
 	# убирает `.github` целиком и только когда выбран не GitHub.
 	".github/workflows/template.yml",
+	# Политика безопасности и шаблоны GitHub — только для репозитория шаблона.
+	"SECURITY.md",
+	".github/ISSUE_TEMPLATE",
+	".github/pull_request_template.md",
 	"target",
 	"crates-cross/target",
 	"crates-host/chip-info/target",
