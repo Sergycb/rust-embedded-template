@@ -100,7 +100,7 @@
   поэтому запись по одному транспорту видна чтению по другому. Slave отвечает на
   функции 1–6, 15, 16 и 43/14, на остальные — Illegal Function. Master — функции
   `domain::modbus::master` поверх `ports::ModbusClient`, а не узел.
-{% endif %}{% if protocol == "protobuf" %}- Protobuf: схема — `crates-host/proto`, обработчики —
+{%- endif %}{% if protocol == "protobuf" %}- Protobuf: схема — `crates-host/proto`, обработчики —
   `crates-host/domain/src/protobuf/service.rs`; разводит их
   `domain::protobuf::Service`.
 {% endif %}{% if protocol == "canopen" %}- CANopen: словарь объектов — `crates-host/canopen/device.toml`, стек и
@@ -140,8 +140,7 @@
   в образ, и кто достал секрет из одной платы или из `app.bin`, знает его для всех.
   Для стенда и закрытой сети годится; устройству в поле нужен секрет на устройство
   (раздел настроек, OTP) и защита чтения отладочного порта — решает проект.
-{%- endif %}
-
+{%- endif -%}
 {%- else %}
 
 В этом проекте транспортов и служб нет: протокол и интерфейсы не выбраны при

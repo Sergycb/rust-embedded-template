@@ -323,7 +323,7 @@ fn compile_script() -> Script {
 }
 
 /// Прогоняет уже скомпилированный chip-select.rhai один раз, ведя каскад к
-/// `target_suffix` (суффикс без "stm32", например "f407ve" или "l151c6-a").
+/// `target_suffix` (суффикс без `stm32`, например `f407ve` или `l151c6-a`).
 fn run_cascade_to(
     script: &Script,
     target_suffix: &str,

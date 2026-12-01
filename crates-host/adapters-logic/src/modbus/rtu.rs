@@ -32,7 +32,7 @@ pub(super) const MAX_ADU: usize = MAX_PDU + 3;
 /// 20 мс, — тогда кадр выровняет CRC, как и без паузы.
 pub(super) const FRAME_GAP: Duration = Duration::from_millis(20);
 
-/// CRC-16/MODBUS: полином 0xA001 (отражённый 0x8005), начальное значение
+/// CRC-16/Modbus: полином 0xA001 (отражённый 0x8005), начальное значение
 /// 0xFFFF. Без таблицы: 512 байт флеша не стоят выигрыша на кадрах до 256
 /// байт.
 const CRC: Crc<u16, NoTable> = Crc::<u16, NoTable>::new(&CRC_16_MODBUS);
