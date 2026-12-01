@@ -63,7 +63,7 @@ pub struct Board<C: ports::Cpu> {
 {%- if f[0] == "uart" %}
     /// UART `{{ f[2] }}` — поток байтов; драйвер — `cpu::com::{{ f[4] }}::Serial`, до
     /// подключения выводов заглушка (`crates-cross/cpu/src/com.rs`). {% if f[3] == "none" %}Протокола у транспорта
-    /// нет: поле ждёт ваш узел.{% else %}Канал протокола {{ f[3] }} над ним строит
+    /// нет: поле ждёт ваш узел.{% else %}Канал протокола {% if f[3] == "modbus" %}Modbus{% elsif f[3] == "canopen" %}CANopen{% elsif f[3] == "protobuf" %}Protobuf{% elsif f[3] == "cli" %}CLI{% else %}{{ f[3] }}{% endif %} над ним строит
     /// `app` — в привязке узла в `crates-cross/app/src/graph.rs`.{% endif %}
     pub {{ f[4] }}: C::{% for part in parts %}{{ part | capitalize }}{% endfor %},
 {%- elsif f[0] == "can" %}
@@ -77,7 +77,7 @@ pub struct Board<C: ports::Cpu> {
     pub {{ f[4] }}: C::{% for part in parts %}{{ part | capitalize }}{% endfor %},
 {%- else %}
     /// USB `{{ f[2] }}`: устройство `embassy-usb` (`device`, узел `USB_{{ f[4] | upcase }}`) и
-    /// поток CDC (`cdc`) — {% if f[3] == "none" %}протокола у транспорта нет: поток ждёт ваш узел{% else %}под транспортом протокола {{ f[3] }}{% endif %}. Драйвер — заглушка
+    /// поток CDC (`cdc`) — {% if f[3] == "none" %}протокола у транспорта нет: поток ждёт ваш узел{% else %}под транспортом протокола {% if f[3] == "modbus" %}Modbus{% elsif f[3] == "canopen" %}CANopen{% elsif f[3] == "protobuf" %}Protobuf{% elsif f[3] == "cli" %}CLI{% else %}{{ f[3] }}{% endif %}{% endif %}. Драйвер — заглушка
     /// чипа, пока проект не подставит USB-блок своей платы (`crate::usb`).
     pub {{ f[4] }}: crate::usb::{{ f[4] }}::Usb<C::{% for part in parts %}{{ part | capitalize }}{% endfor %}>,
 {%- endif %}

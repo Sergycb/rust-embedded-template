@@ -354,7 +354,7 @@ bootloader и `STATE`. Отсюда и второй набор цифр в `MEMO
 слив `MAX_DRAIN` RTU и `master_error`) и их тесты; «false» вырезает всё это
 Liquid-блоками `// {%- if modbus_master == "true" %}` … `// {%- endif %}` (в
 комментариях — правило корневого workspace, `docs/architecture.md`), а `domain/src/modbus/master.rs`
-хук удаляет `file::delete` — только при `protocol=modbus` и «false» (без modbus каталог
+хук удаляет `file::delete` — только при `protocol=modbus` и «false» (без Modbus каталог
 `modbus` уходит целиком). `MAX_LOST_IN_A_ROW` в UDP master'у не принадлежит — им пользуется
 и приём slave'а, поэтому остаётся в обоих вариантах. Тесты —
 `modbus_master_*` в `chip-data-gen/tests/cascade.rs`, конфигурации
@@ -989,7 +989,6 @@ STM32H743ZI, граф, без транспортов, минута работы)
 
 Новая часть проекта со статиками (узел, буфер, сетевая служба из `services`) — новая
 строка таблицы и пара сборок под неё.
-
 
 ## Проверка изменений в шаблоне
 
