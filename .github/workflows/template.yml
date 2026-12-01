@@ -60,14 +60,13 @@ jobs:
       - run: cargo fmt --manifest-path chip-data-gen/Cargo.toml --check
       - run: cargo clippy --manifest-path chip-data-gen/Cargo.toml --all-targets -- -D warnings
 
-      # Тесты на сам `chip-select.rhai`: гоняют его через движок rhai с
-      # подменёнными `variable`/`file`, каждый — по всем 1479 чипам, и юнит-тесты
-      # разбора метаданных. Кроме проверки штампа версий: она резолвит граф
-      # crates-cross через `cargo metadata`, а в нём git-зависимость rust-lib,
-      # которой здесь не скачать, — её гоняют локально (MAINTAINING.md, «Когда
-      # перегенерировать данные»). В `--release`, иначе интерпретация rhai
-      # растягивает прогон с секунд до минут.
-      - run: cargo test --manifest-path chip-data-gen/Cargo.toml --release -- --skip generated_blocks_match_the_declared_embassy_version
+      # Юнит-тесты `chip-data-gen` и разбора метаданных; каскад по всем чипам —
+      # отдельным джобом ниже, в PR-гейт он не влезает. Штамп версий пропускаем:
+      # он резолвит граф crates-cross через `cargo metadata`, а в нём
+      # git-зависимость rust-lib, которой здесь не скачать, — её гоняют локально
+      # (MAINTAINING.md, «Когда перегенерировать данные»). В `--release`, иначе
+      # интерпретация rhai растягивает прогон с секунд до минут.
+      - run: cargo test --manifest-path chip-data-gen/Cargo.toml --release --lib -- --skip generated_blocks_match_the_declared_embassy_version
 
       # Версия закреплена — та, на которой проверен шаблон; она же нижняя
       # граница `cargo_generate_version` в cargo-generate.toml. Поднимать
@@ -94,3 +93,17 @@ jobs:
         run: cargo run --manifest-path chip-data-gen/Cargo.toml --bin template-check -- --quick --ci gitlab stm32f407ve
       - name: Генерация под ci=none
         run: cargo run --manifest-path chip-data-gen/Cargo.toml --bin template-check -- --quick --ci none stm32f407ve
+
+  # Полный каскад по всем чипам: на холодном раннере это больше часа, поэтому
+  # не в PR-гейте. На PR джоб пропускается, на push в master идёт с запасом.
+  cascade:
+    name: Полный каскад chip-data-gen
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request'
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7 (7.0.1)
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2 (2.9.3)
+        with:
+          workspaces: chip-data-gen
+      - run: cargo test --manifest-path chip-data-gen/Cargo.toml --release -- --skip generated_blocks_match_the_declared_embassy_version
