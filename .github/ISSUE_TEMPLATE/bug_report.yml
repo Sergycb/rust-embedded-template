@@ -1,0 +1,39 @@
+name: Баг шаблона
+description: Генерация, проверки или документация шаблона
+title: "[bug] "
+labels: [bug]
+body:
+  - type: input
+    id: chip
+    attributes:
+      label: Чип
+      placeholder: STM32F407VE
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: ОС и версия Rust
+      placeholder: Windows 11, rustc 1.100
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Команда и ответы генерации
+      description: Что запускали (`cargo generate ...`, `--define`) и что ответили.
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Вывод
+      description: Полный вывод `cargo xtask` или `template-check`, если есть.
+      render: shell
+    validations:
+      required: true
+  - type: input
+    id: board
+    attributes:
+      label: Плата или пробник
+      description: Если баг проявляется на железе.
