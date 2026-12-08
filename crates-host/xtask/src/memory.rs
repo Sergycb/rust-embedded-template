@@ -21,13 +21,13 @@ pub struct Region {
     pub length: u64,
 }
 
-/// Регионы из `memory.x` приложения.
+/// Регионы из `memory.x` приложения — он же у тестов на устройстве.
 ///
 /// Один разбор на три места (`build`, `test host-target`, `panic-info`): путь и
 /// текст ошибки уже были скопированы, и следующая правка раскладки нашлась бы
 /// не во всех копиях.
 pub fn app_memory_regions() -> Result<Vec<(String, Region)>, anyhow::Error> {
-    let memory_x = root_dir().join("crates-cross").join("app").join("memory.x");
+    let memory_x = root_dir().join("crates-cross").join("cpu").join("memory.x");
     parse_memory_regions(&memory_x).with_context(|| format!("разобрать {}", memory_x.display()))
 }
 
@@ -83,7 +83,7 @@ pub fn app_region(regions: &[(String, Region)]) -> Option<(&'static str, &Region
 /// файл», а «тихо потеряны все проверки». Разбирается ровно то, что пишет
 /// шаблон, всё прочее падает с текстом строки.
 ///
-/// Незаполненный шаблон (`crates-cross/app/memory.x` в репозитории шаблона, где
+/// Незаполненный шаблон (`crates-cross/cpu/memory.x` в репозитории шаблона, где
 /// значения стоят внутри `/* … */`) — тоже ошибка, но с другим текстом: линкер
 /// такой файл не собирает вовсе, и оставить проект без `memory.x` молча всё
 /// равно нельзя.
@@ -197,7 +197,7 @@ fn parse_region_line(line: &str, source: &Path) -> Result<(String, Region), anyh
         anyhow::bail!(
             "{}: строка региона не заполнена, значение стоит в /* … */: {line}\nРаскладку \
              пишет генерация проекта; если она не вышла, регионы вписывают руками \
-             по образцу в crates-cross/app/memory.x",
+             по образцу в crates-cross/cpu/memory.x",
             source.display(),
         );
     }
@@ -383,7 +383,7 @@ __flash_end = ORIGIN(FLASH) + LENGTH(FLASH);
         assert!(text.contains("128K"), "нет образца формы: {text}");
     }
 
-    /// Незаполненный шаблон `crates-cross/app/memory.x`: значения стоят внутри
+    /// Незаполненный шаблон `crates-cross/cpu/memory.x`: значения стоят внутри
     /// `/* … */`, и линкер такой файл не собирает. Разобранный в пустой список,
     /// он оставил бы проект без единой проверки.
     #[test]

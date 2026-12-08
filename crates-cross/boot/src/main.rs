@@ -214,7 +214,7 @@ fn main() -> ! {
     // * `entry` — это `FLASH_BASE` плюс смещение раздела ACTIVE, которое
     //   `crate::layout` берёт из символов `__bootloader_active_*`, то есть из
     //   `ORIGIN(ACTIVE)` в `crates-cross/boot/memory.x` (тот же адрес, что
-    //   `ORIGIN(FLASH)` в `crates-cross/app/memory.x`); раскладку приложения с
+    //   `ORIGIN(FLASH)` в `crates-cross/cpu/memory.x`); раскладку приложения с
     //   линковкой сверяют `cargo xtask build` и прошивка перед тестами на плате.
     // * первое и второе слова по этому адресу — MSP и reset-вектор образа,
     //   которые линкер положил в тот же раздел. Что bootloader их не

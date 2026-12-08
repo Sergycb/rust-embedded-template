@@ -161,9 +161,11 @@ cargo xtask build         # cross: debug + release
 {%- endif %}
 {%- if ota == "true" or config_store == "flash" or config_store == "external" or dma_nc == "true" %}
 - Границы разделов и регионов памяти — символы `memory.x`, читают их `app::layout`,
-  `boot::layout` и `target-tests`; `DMA_NC`/`SRAM4` — числа, не символы; проверки —
-  `ASSERT` в `memory.x`, а не `const`-assert; символы есть в `memory.x` каждого
-  бинарника, который их читает —
+  `boot::layout` и `cpu::dma_nc`; проверки — `ASSERT` в `memory.x`, а не `const`-assert;
+  символы есть в `memory.x` каждого бинарника, который их читает. Карта приложения и
+  тестов на устройстве одна — `crates-cross/cpu/memory.x`, её каталог печатают в `-L` их
+  `build.rs`; у `boot` своя, а `cpu/build.rs` каталог не печатает нарочно — иначе
+  `boot` получил бы чужую карту —
   [docs/hardware.md](docs/hardware.md).
 {%- endif %}
 {%- if bank_switch != "" %}

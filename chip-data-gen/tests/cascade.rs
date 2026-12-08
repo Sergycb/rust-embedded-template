@@ -813,7 +813,7 @@ fn memory_layout_is_written_when_available() {
     // У приложения FLASH — это ACTIVE, а не весь чип: с базы flash стартует
     // bootloader. Раньше оба крейта получали одинаковый memory.x, и
     // прошивка (сначала boot, потом app) затирала bootloader.
-    let app = written(&result, "crates-cross/app/memory.x");
+    let app = written(&result, "crates-cross/cpu/memory.x");
     assert!(
         app.contains("FLASH             (rx)  : ORIGIN = 0x08020000, LENGTH = 128K"),
         "{app}"
@@ -873,7 +873,7 @@ fn common_boards_keep_their_ota_layout() {
             result.vars.get("ota").map(String::as_str),
             Some("true"),
             "{suffix} остался без OTA: {:?}",
-            result.files.get("crates-cross/app/memory.x")
+            result.files.get("crates-cross/cpu/memory.x")
         );
     }
 }
@@ -886,7 +886,7 @@ fn memory_x_lists_every_region_of_the_chip() {
     // шины AHB (здесь — `DMA_NC`) и SRAM4 выводятся своими строками.
     let app = written(
         &run_cascade_to(&ast, "h723ve").expect("каскад не должен падать"),
-        "crates-cross/app/memory.x",
+        "crates-cross/cpu/memory.x",
     );
     assert_eq!(
         region_origin(&app, "RAM").as_deref(),
@@ -903,7 +903,7 @@ fn memory_x_lists_every_region_of_the_chip() {
     // F407VE: CCMRAM (отдельный физический блок, не алиас) и OTP.
     let app = written(
         &run_cascade_to(&ast, "f407ve").expect("каскад не должен падать"),
-        "crates-cross/app/memory.x",
+        "crates-cross/cpu/memory.x",
     );
     assert!(region_origin(&app, "CCMRAM").is_some(), "{app}");
     assert!(region_origin(&app, "OTP").is_some(), "{app}");
@@ -914,7 +914,7 @@ fn memory_x_lists_every_region_of_the_chip() {
     // поймает: выводим закомментированным.
     let app = written(
         &run_cascade_to(&ast, "g474re").expect("каскад не должен падать"),
-        "crates-cross/app/memory.x",
+        "crates-cross/cpu/memory.x",
     );
     assert!(
         region_origin(&app, "CCMRAM_ICODE").is_none(),
@@ -929,7 +929,7 @@ fn memory_x_lists_every_region_of_the_chip() {
     // микросхема не распаяна, поэтому тоже только комментарием.
     let app = written(
         &run_cascade_to(&ast, "h503cb").expect("каскад не должен падать"),
-        "crates-cross/app/memory.x",
+        "crates-cross/cpu/memory.x",
     );
     for region in ["FMC_BANK_1", "OCTOSPI_BANK_1", "SDRAM_BANK_1"] {
         assert!(
@@ -966,7 +966,7 @@ fn chip_without_room_for_ota_gets_single_image_layout() {
     let result = run_cascade_to(&compile_script(), "h723ve").expect("каскад не должен падать");
     assert_eq!(result.vars.get("ota").map(String::as_str), Some("false"));
 
-    let app = written(&result, "crates-cross/app/memory.x");
+    let app = written(&result, "crates-cross/cpu/memory.x");
     assert!(
         app.contains("FLASH             (rx)  : ORIGIN = 0x08000000, LENGTH = 512K"),
         "{app}"
@@ -1033,7 +1033,7 @@ fn memory_layout_invariants_hold_for_every_chip() {
                 continue;
             }
         };
-        let Some(app) = result.files.get("crates-cross/app/memory.x") else {
+        let Some(app) = result.files.get("crates-cross/cpu/memory.x") else {
             // Раскладки нет — проект не собрался бы без ручного заполнения.
             // Хук на этом месте уже делает `abort` (попадает в `failures`
             // выше), а `chip-data-gen` — `ensure!`; эта ветка — страховка на
@@ -1042,20 +1042,19 @@ fn memory_layout_invariants_hold_for_every_chip() {
             continue;
         };
         let app = app.join("\n");
-        let target_tests = result
-            .files
-            .get("crates-cross/target-tests/memory.x")
-            .map(|lines| lines.join("\n"));
         let ota = result.vars.get("ota").map(String::as_str);
         let mut fail = |what: &str| failures.push(format!("{suffix}: {what}"));
 
-        // Четвёртая регрессия того же класса: этот файл каскад когда-то не
-        // писал вовсе, и `cargo xtask test target` не линковался ни на одном
-        // чипе — в memory.x оставались шаблонные `ORIGIN = /* 0xXXXXXXXX */`.
-        // Тесты на устройстве прошиваются на место приложения, поэтому и
-        // раскладка у них ровно та же.
-        if target_tests.as_deref() != Some(app.as_str()) {
-            fail("target-tests/memory.x должен повторять app/memory.x");
+        // Четвёртая регрессия того же класса: файл тестов когда-то не писался
+        // вовсе, и `cargo xtask test target` не линковался ни на одном чипе — в
+        // memory.x оставались шаблонные `ORIGIN = /* 0xXXXXXXXX */`. Теперь
+        // раскладка у тестов та же, что у приложения, по построению: своего
+        // файла у `target-tests` нет, `build.rs` печатает каталог `cpu`.
+        if result
+            .files
+            .contains_key("crates-cross/target-tests/memory.x")
+        {
+            fail("target-tests/memory.x писать не нужно: тесты линкуются по cpu/memory.x");
         }
 
         // Регион обязателен, а не опционален: паникёр release-профиля
@@ -1092,7 +1091,7 @@ fn memory_layout_invariants_hold_for_every_chip() {
         }
 
         let Some(app_flash) = region_origin(&app, "FLASH") else {
-            fail("в app/memory.x нет региона FLASH");
+            fail("в cpu/memory.x нет региона FLASH");
             continue;
         };
 
@@ -1174,7 +1173,7 @@ fn state_and_config_lengths_are_multiples_of_their_erase_size() {
             let Ok(result) = run_chip_with(&ast, &suffix, preset) else {
                 continue; // падения каскада ловят соседние тесты
             };
-            let Some(app) = result.files.get("crates-cross/app/memory.x") else {
+            let Some(app) = result.files.get("crates-cross/cpu/memory.x") else {
                 continue;
             };
             let app = app.join("\n");
@@ -1282,7 +1281,7 @@ fn declining_ota_gives_a_single_image_even_when_it_would_fit() {
 
         // Приложению достаётся весь flash, а не раздел ACTIVE, и регионов
         // OTA-схемы в memory.x не остаётся.
-        let app = written(&result, "crates-cross/app/memory.x");
+        let app = written(&result, "crates-cross/cpu/memory.x");
         assert!(
             app.contains("FLASH             (rx)  : ORIGIN = 0x08000000, LENGTH = 512K"),
             "{app}"
@@ -1400,7 +1399,7 @@ fn external_ota_keeps_only_the_bootloader_and_active_inside() {
             "{chip}"
         );
 
-        let app = written(&result, "crates-cross/app/memory.x");
+        let app = written(&result, "crates-cross/cpu/memory.x");
         assert!(
             app.contains("FLASH             (rx)  : ORIGIN = 0x08020000, LENGTH = 384K"),
             "{chip}:\n{app}"
@@ -1444,7 +1443,7 @@ fn external_ota_places_settings_where_the_project_asked() {
         outside.vars.get("config_store").map(String::as_str),
         Some("external")
     );
-    let app = written(&outside, "crates-cross/app/memory.x");
+    let app = written(&outside, "crates-cross/cpu/memory.x");
     assert!(region_origin(&app, "CONFIG").is_none(), "{app}");
     // Границы раздела — символы `memory.x` (смещения от начала внешней
     // флеши, за `DFU`), а конец разделов — `MAX` по их концам.
@@ -1478,7 +1477,7 @@ fn partition_bounds_are_linker_symbols() {
             "{name} больше не ездит в [env]"
         );
     }
-    let app = written(&result, "crates-cross/app/memory.x");
+    let app = written(&result, "crates-cross/cpu/memory.x");
     assert!(region_origin(&app, "CONFIG").is_some(), "{app}");
     assert!(
         app.contains("__config_start = ORIGIN(CONFIG) - 0x08000000;"),
@@ -3131,7 +3130,7 @@ fn ota_is_dropped_where_the_app_partition_is_too_small() {
         );
 
         // Приложению достаётся весь flash — то, ради чего OTA и снимается.
-        let app = written(&result, "crates-cross/app/memory.x");
+        let app = written(&result, "crates-cross/cpu/memory.x");
         assert!(
             app.contains("FLASH             (rx)  : ORIGIN = 0x08000000, LENGTH = 64K"),
             "{suffix}: приложение должно линковаться с базы flash:\n{app}"
@@ -3185,7 +3184,7 @@ fn settings_avoid_flash_that_erases_to_zero() {
             Some("eeprom"),
             "{suffix}: настройки — во внутренней EEPROM"
         );
-        let app = written(&result, "crates-cross/app/memory.x");
+        let app = written(&result, "crates-cross/cpu/memory.x");
         assert!(
             region_origin(&app, "CONFIG").is_none(),
             "{suffix}: раздела настроек во флеше быть не должно:\n{app}"
@@ -3290,7 +3289,7 @@ fn external_settings_take_no_internal_flash() {
         result.vars.get("shared_flash").map(String::as_str),
         Some("false")
     );
-    let app = written(&result, "crates-cross/app/memory.x");
+    let app = written(&result, "crates-cross/cpu/memory.x");
     assert!(region_origin(&app, "CONFIG").is_none(), "{app}");
     assert!(
         app.contains("FLASH             (rx)  : ORIGIN = 0x08000000, LENGTH = 2048K"),
@@ -3351,7 +3350,7 @@ fn external_flash_bus_follows_the_chip() {
         );
         // Конец разделов — символ `memory.x`: без него `cpu::external` не
         // слинкуется.
-        let app = written(&result, "crates-cross/app/memory.x");
+        let app = written(&result, "crates-cross/cpu/memory.x");
         assert!(app.contains("__ext_flash_end = "), "{chip}:\n{app}");
     }
     let internal = run_cascade_with(&ast, "l476rg", &[("ota", "yes")]).expect("каскад до l476rg");
@@ -3394,7 +3393,7 @@ fn settings_go_to_small_sectors_with_ota_and_to_the_tail_without() {
         with_ota.vars.get("state_erase_size").map(String::as_str),
         Some("65_536")
     );
-    let app = written(&with_ota, "crates-cross/app/memory.x");
+    let app = written(&with_ota, "crates-cross/cpu/memory.x");
     assert!(
         app.contains("CONFIG            (rx)  : ORIGIN = 0x08008000, LENGTH = 32K"),
         "{app}"
@@ -3411,7 +3410,7 @@ fn settings_go_to_small_sectors_with_ota_and_to_the_tail_without() {
         without.vars.get("config_erase_size").map(String::as_str),
         Some("131_072")
     );
-    let app = written(&without, "crates-cross/app/memory.x");
+    let app = written(&without, "crates-cross/cpu/memory.x");
     assert!(
         app.contains("CONFIG            (rx)  : ORIGIN = 0x08040000, LENGTH = 256K"),
         "{app}"
@@ -4199,7 +4198,7 @@ fn dfu_behind_a_bank_gap_is_addressed_from_the_bank() {
         result.vars.get("dfu_bank").map(String::as_str),
         Some("true")
     );
-    for file in ["crates-cross/boot/memory.x", "crates-cross/app/memory.x"] {
+    for file in ["crates-cross/boot/memory.x", "crates-cross/cpu/memory.x"] {
         let memory = written(&result, file);
         assert_eq!(
             region_origin(&memory, "DFU").as_deref(),
@@ -4244,7 +4243,7 @@ fn cm7_of_a_dual_core_h7_leaves_the_cm4_boot_sector_alone() {
     let result = run_cascade_to(&ast, "h745zi-cm7").expect("каскад не должен падать");
     assert_eq!(var_of(&result, "ota"), Some("true"));
     assert_eq!(var_of(&result, "dfu_bank"), Some("true"));
-    for file in ["crates-cross/boot/memory.x", "crates-cross/app/memory.x"] {
+    for file in ["crates-cross/boot/memory.x", "crates-cross/cpu/memory.x"] {
         let memory = written(&result, file);
         assert_eq!(
             region_origin(&memory, "DFU").as_deref(),
@@ -4258,7 +4257,7 @@ fn cm7_of_a_dual_core_h7_leaves_the_cm4_boot_sector_alone() {
     }
 
     let single = run_cascade_with(&ast, "h745zi-cm7", &[("ota", "no")]).expect("без OTA");
-    let app = written(&single, "crates-cross/app/memory.x");
+    let app = written(&single, "crates-cross/cpu/memory.x");
     assert!(
         app.contains("FLASH             (rx)  : ORIGIN = 0x08000000, LENGTH = 1024K"),
         "{app}"
@@ -4278,7 +4277,7 @@ fn cm4_of_a_dual_core_h7_lives_in_bank_2() {
     assert_eq!(var_of(&result, "dfu_bank"), Some("false"));
     let boot = written(&result, "crates-cross/boot/memory.x");
     assert_eq!(region_origin(&boot, "FLASH").as_deref(), Some("0x08100000"));
-    for memory in [boot, written(&result, "crates-cross/app/memory.x")] {
+    for memory in [boot, written(&result, "crates-cross/cpu/memory.x")] {
         assert!(
             memory.contains("__bootloader_state_start = ORIGIN(BOOTLOADER_STATE) - 0x08000000;"),
             "{memory}"
@@ -4291,7 +4290,7 @@ fn cm4_of_a_dual_core_h7_lives_in_bank_2() {
 
     let single =
         run_cascade_with(&ast, "h745zi-cm4", &[("ota", "no"), ("config", "yes")]).expect("без OTA");
-    let app = written(&single, "crates-cross/app/memory.x");
+    let app = written(&single, "crates-cross/cpu/memory.x");
     assert_eq!(region_origin(&app, "FLASH").as_deref(), Some("0x08100000"));
     assert!(
         app.contains("__config_start = ORIGIN(CONFIG) - 0x08000000;"),
@@ -4319,7 +4318,7 @@ fn cm4_of_a_dual_core_h7_lives_in_bank_2() {
             .unwrap_or_else(|| panic!("нет варианта yes: {menu:?}"));
         assert!(yes.contains("DOES NOT FIT"), "{question} {menu:?}");
     }
-    let app = written(&xg, "crates-cross/app/memory.x");
+    let app = written(&xg, "crates-cross/cpu/memory.x");
     assert!(
         app.contains("FLASH             (rx)  : ORIGIN = 0x08100000, LENGTH = 512K"),
         "{app}"
@@ -4335,7 +4334,7 @@ fn wb_leaves_sram2_and_the_cpu2_flash_alone() {
     let result =
         run_cascade_with(&ast, "wb55rg", &[("config", "yes")]).expect("каскад не должен падать");
     assert_eq!(var_of(&result, "ota"), Some("true"));
-    let app = written(&result, "crates-cross/app/memory.x");
+    let app = written(&result, "crates-cross/cpu/memory.x");
     assert_eq!(region_origin(&app, "RAM").as_deref(), Some("0x20000000"));
     assert_eq!(region_origin(&app, "PANIC").as_deref(), Some("0x2002FE00"));
     for region in ["FLASH", "DFU", "CONFIG"] {
@@ -4586,7 +4585,7 @@ fn every_m7_chip_gets_a_dma_region() {
         let Ok(result) = run_cascade_to(&ast, &suffix) else {
             continue;
         };
-        let Some(app) = result.files.get("crates-cross/app/memory.x") else {
+        let Some(app) = result.files.get("crates-cross/cpu/memory.x") else {
             continue;
         };
         let memory_x = app.join("\n");
@@ -4785,7 +4784,7 @@ fn swap_page_follows_the_layout() {
     // ACTIVE и DFU кратны странице обмена, DFU не меньше чем на страницу длиннее.
     let (active, dfu) = (
         region_length(&boot, "ACTIVE").expect("ACTIVE"),
-        region_length(&written(&wide, "crates-cross/app/memory.x"), "DFU").expect("DFU"),
+        region_length(&written(&wide, "crates-cross/cpu/memory.x"), "DFU").expect("DFU"),
     );
     assert!(active.is_multiple_of(page), "{boot}");
     assert!(dfu >= active + page && dfu.is_multiple_of(page), "{boot}");
@@ -4837,7 +4836,7 @@ fn bootloader_zone_and_swap_page_hold_for_every_chip() {
                 continue;
             }
             let boot = written(&result, "crates-cross/boot/memory.x");
-            let app = written(&result, "crates-cross/app/memory.x");
+            let app = written(&result, "crates-cross/cpu/memory.x");
             let zone = region_length(&boot, "FLASH").unwrap_or(0);
             let page: u64 = result
                 .vars

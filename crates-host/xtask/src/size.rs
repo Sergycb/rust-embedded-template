@@ -95,7 +95,7 @@ pub fn report_image(base: u64, size: u64) -> Result<(), anyhow::Error> {
         let size_kib = size as f64 / 1024.0;
         println!("app: {size_kib:.1} KiB");
         anyhow::bail!(
-            "в crates-cross/app/memory.x нет ни региона ACTIVE, ни FLASH — адрес и размер \
+            "в crates-cross/cpu/memory.x нет ни региона ACTIVE, ни FLASH — адрес и размер \
              образа не с чем сверять"
         );
     };
@@ -161,7 +161,7 @@ pub fn report_ram(elf: &Path) -> Result<(), anyhow::Error> {
     let used = static_ram(&bytes).with_context(|| format!("разобрать {}", elf.display()))?;
     let regions = app_memory_regions()?;
     let Some(ram) = region(&regions, "RAM") else {
-        anyhow::bail!("в crates-cross/app/memory.x нет региона RAM");
+        anyhow::bail!("в crates-cross/cpu/memory.x нет региона RAM");
     };
     println!("{}", ram_line(used, ram.length));
     Ok(())

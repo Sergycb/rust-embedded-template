@@ -622,9 +622,9 @@ D2 с `0x30000000`, мимо AXI-SRAM ядра CM7. `DMA_NC` не берётся
 до неё не дотягивается IDMA SDMMC1; у H7 `SRAM4` в `0x38000000` целиком — `bdma_nc_*` (память BDMA).
 Ядро M7 генератор берёт по семейству (`f7`/`h7`, не `-cm4`) — как `family_table` в хуке.
 Хук выставляет признаки `dma_nc`/`bdma_nc`, пишет в `memory.x` символы `__dma_nc_*`/`__bdma_nc_*`
-с `ASSERT` годности для MPU (их читает `app::layout`),
+с `ASSERT` годности для MPU (их читает `cpu::dma_nc`; отдельной копии чисел в Liquid нет),
 удаляет `cpu/src/dma_nc.rs` там, где региона нет, дописывает `scb_d` в `cache` и вставляет в
-`memory.x` приложения `SECTIONS { .dma_nc, .bdma_nc } INSERT AFTER .gnu.sgstubs;` (`INSERT AFTER
+`memory.x` `cpu` `SECTIONS { .dma_nc, .bdma_nc } INSERT AFTER .gnu.sgstubs;` (`INSERT AFTER
 .uninit` не собирается под `flip-link`: проверено сборкой; инвариант «в `memory.x` нет SECTIONS»
 в `memory_layout_invariants_hold_for_every_chip` сделан исключением для этих секций).
 Тест — `every_m7_chip_gets_a_dma_region`. `DCACHE` (U5/H5) и предвыборка намеренно не включаются —
@@ -662,8 +662,9 @@ MemoryRegion { address, size, settings: Some(FlashSettings { erase_size, write_s
 (`__ext_flash_end` = `MAX` по концам разделов), регионы DMA (`__dma_nc_*`, `__bdma_nc_*`)
 и `ASSERT`'ы над ними (кратность `CONFIG` его странице — литералом из генерации). В
 `[env]` из генерации едут `STATE_ERASE_SIZE`, `SWAP_PAGE_SIZE`, `EXT_PAGE_SIZE`,
-`WATCHDOG_TIMEOUT_US`, `HTTP_CONNECTIONS`. Символы — в `memory.x` `app` и
-`target-tests`; у `boot` — только символы внешней флеши. Ручные заготовки
+`WATCHDOG_TIMEOUT_US`, `HTTP_CONNECTIONS`. Символы — в `memory.x` `cpu` (одна карта на
+`app` и `target-tests`) и в `memory.x` `boot`: у него свои границы разделов и те же
+`__dma_nc_*`/`__bdma_nc_*`, потому что `cpu::init` поднимает кэш и там. Ручные заготовки
 `crates-cross/*/memory.x` показывают, какие символы вписать. Тесты —
 `partition_bounds_are_linker_symbols` и соседние в `cascade.rs`.
 
@@ -925,8 +926,7 @@ OTA у всех подряд незамеченным.
 выставленных хуком через `variable::set`, НЕ видят — проверено эмпирически
 (`[conditional.'ota != "true"']` каталог не убирал, то же условие по `ci` работало).
 Порядок важен: после `file::delete` в этот каталог нельзя писать (`cargo generate` падает
-с `os error 3`), поэтому в ветке без OTA пишутся только `memory.x` `app` и
-`target-tests`, но не `boot`.
+с `os error 3`), поэтому в ветке без OTA пишется только `memory.x` `cpu`, но не `boot`.
 
 ### Оценка RAM (`ram_estimate`, таблица `RAM_COST`)
 
@@ -1351,8 +1351,9 @@ Rust-код генератора: гоняет реальный скрипт ч�
 значит не исполняет сам цикл каскада). Второй из них проверяет разом четыре уже случавшиеся
 регрессии: `BOOTLOADER_STATE` с самого начала flash, одинаковый `memory.x` у app и boot
 (app затирал bootloader), регионы OTA в проекте, который собирается без bootloader'а, и
-незаполненный `crates-cross/target-tests/memory.x` (каскад его когда-то не писал вовсе, и
-`cargo xtask test target` не линковался ни на одном чипе). В
+отсутствие своего `memory.x` у `target-tests` (каскад когда-то не писал его вовсе, и
+`cargo xtask test target` не линковался ни на одном чипе; теперь файла нет нарочно —
+тесты линкуются по `crates-cross/cpu/memory.x`). В
 `--release` — секунды на оба полных прогона (в dev-профиле
 — единицы минут, интерпретация Rhai). Не в `cargo xtask lint` (`chip-data-gen` не
 член workspace, см. выше); CI шаблона их гоняет (`template.yml`), а локально — при правке

@@ -1,7 +1,7 @@
 /* Заполняется вручную: этот файл остаётся в проекте, только когда раскладку
    отключили при генерации (`--define swap_buffer=...`) или выбранное в неё не
    поместилось. Обычно chip-select.rhai пишет сюда готовые адреса по секторам
-   чипа. Числа — те же, что в crates-cross/app/memory.x. */
+   чипа. Числа — те же, что в crates-cross/cpu/memory.x. */
 
 MEMORY {
     /* FLASH здесь — зона самого bootloader'а: от базы flash до {% if ota_store == "external" %}ACTIVE{% else %}BOOTLOADER_STATE{% endif %}. */
