@@ -70,8 +70,8 @@ WATCHDOG_TIMEOUT_US = "13000000"
 # цифрами): их ждёт компилятор — параметром `ErasePage` и `const`-assert'ами, —
 # и приложение, и bootloader берут их из `cpu` (`{% if ota_store == "external" %}cpu::external{% else %}cpu::flash{% endif %}`; docs/hardware.md).
 # Границы разделов и регионов (`ACTIVE`, `CONFIG`, конец внешней флеши, `DMA_NC`)
-# здесь не лежат: это символы `memory.x`, `app::layout` читает их линкерными
-# символами, а проверки над ними — `ASSERT` там же.
+# здесь не лежат: это символы `memory.x`, их читают `app::layout` и
+# `cpu::dma_nc` линкерными символами, а проверки над ними — `ASSERT` там же.
 {%- if ota_store == "external" %}
 # Страница обмена с внешней флешью: стирание драйвера обязано её делить.
 EXT_PAGE_SIZE = "{{ext_page_size | remove: '_'}}"

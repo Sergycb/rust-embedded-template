@@ -4636,6 +4636,24 @@ fn every_m7_chip_gets_a_dma_region() {
         if !memory_x.contains(".dma_nc (NOLOAD)") || !memory_x.contains("} > DMA_NC") {
             failures.push(format!("{suffix}: в memory.x нет секции .dma_nc"));
         }
+        // Символы региона — и в карте bootloader'а: `cpu::init` поднимает кэш и
+        // там, а `cpu::dma_nc` читает границы символами, не числами. Без этого
+        // bootloader не слинкуется, и узнаётся это на сборке, а не на плате.
+        if let Some(boot) = result.files.get("crates-cross/boot/memory.x") {
+            let boot = boot.join("\n");
+            let mut symbols = vec![
+                "__dma_nc_start = ORIGIN(DMA_NC);",
+                "__dma_nc_end   = ORIGIN(DMA_NC) + LENGTH(DMA_NC);",
+            ];
+            if var("bdma_nc") == "true" {
+                symbols.push("__bdma_nc_start = ORIGIN(SRAM4);");
+            }
+            for symbol in symbols {
+                if !boot.contains(symbol) {
+                    failures.push(format!("{suffix}: в карте boot нет `{symbol}`"));
+                }
+            }
+        }
         // SRAM4 под BDMA: только у H7 с SRAM4 в D3 (0x38000000).
         let bdma = region(&memory_x, "SRAM4").filter(|&(o, _)| o == 0x3800_0000);
         let h7_with_sram4 = suffix.starts_with("h7") && bdma.is_some();
