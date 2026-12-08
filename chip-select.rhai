@@ -1984,12 +1984,13 @@ if variable::is_set("swap_buffer") {
     // Регион есть у каждого M7 (F7, H7, H7R/S), кроме ядра CM4 двухъядерных H7;
     // откуда он взят — решает chip-data-gen. `SRAM4` под BDMA — только у H7.
     // Границы регионов уезжают только в `memory.x` (`extra_regions` выше):
-    // `cpu::dma_nc` читает их оттуда символами, второй копии в Liquid нет.
+    // `cpu::dma_nc` читает их оттуда символами, а в записи раскладки стоит
+    // лишь признак `dma_nc`/`bdma_nc` — второй копии чисел нет.
     if variable::get("cpu") == "cortex-m7" {
-        if m.contains("dma_nc_origin") {
+        if m.contains("dma_nc") {
             variable::set("dma_nc", "true");
         }
-        if m.contains("bdma_nc_origin") {
+        if m.contains("bdma_nc") {
             variable::set("bdma_nc", "true");
         }
     }
