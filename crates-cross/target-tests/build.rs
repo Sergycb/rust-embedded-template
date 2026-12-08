@@ -1,7 +1,15 @@
 fn main() {
     println!("cargo::rustc-link-arg=-Tembedded-test.x");
     println!("cargo::rerun-if-changed=build.rs");
-    println!("cargo::rerun-if-changed=memory.x");
+    // Раскладка памяти — та же, что у приложения: тестовый образ заливают на
+    // место `app`. Файл один (`crates-cross/cpu/memory.x`), поэтому копии,
+    // которую надо держать в такт, больше нет; `rerun-if-changed` — чтобы
+    // правка раскладки вызывала перелинковку.
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR не задан");
-    println!("cargo::rustc-link-search={manifest_dir}");
+    let cpu = std::path::Path::new(&manifest_dir)
+        .parent()
+        .expect("target-tests лежит в crates-cross/target-tests")
+        .join("cpu");
+    println!("cargo::rustc-link-search={}", cpu.display());
+    println!("cargo::rerun-if-changed={}", cpu.join("memory.x").display());
 }

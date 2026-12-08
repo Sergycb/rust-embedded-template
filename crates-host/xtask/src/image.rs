@@ -69,7 +69,7 @@ pub fn layout_fingerprint(elf: &Path) -> Result<u32, anyhow::Error> {
     for (bound, name) in bounds.iter_mut().zip(ports::LAYOUT_SYMBOLS) {
         let value = symbol_address(&file, name).with_context(|| {
             format!(
-                "в {} нет символа {name}: его определяет memory.x (crates-cross/app, \
+                "в {} нет символа {name}: его определяет memory.x (crates-cross/cpu, \
                  crates-cross/boot), и embassy-boot без него не найдёт разделы",
                 elf.display(),
             )

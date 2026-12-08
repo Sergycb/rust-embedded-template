@@ -231,7 +231,7 @@ if variable::get("ci") == "github" && variable::get("rust_lib").contains("github
 	print("CI: если источник приватный — добавьте секрет RUST_LIB_TOKEN (fine-grained PAT, Contents: Read).");
 }
 if ota == "true" {
-	print("Раскладка памяти в crates-cross/app/memory.x и crates-cross/boot/memory.x посчитана по секторам чипа.");
+	print("Раскладка памяти в crates-cross/cpu/memory.x и crates-cross/boot/memory.x посчитана по секторам чипа.");
 } else {
 	print("Без OTA: один образ на весь flash, crates-cross/boot в проект не вошёл (причина — выше).");
 }

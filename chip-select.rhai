@@ -1,7 +1,7 @@
 // pre-хук: каскадный посимвольный выбор STM32 (семейство -> линейка -> дальше
 // по символу), подставляет chip_feature/chip/cpu/target и производные
 // переменные Liquid (`variable::set`), задаёт вопросы про OTA, настройки, граф
-// и транспорты, пишет memory.x приложения, target-tests и boot (см.
+// и транспорты, пишет memory.x приложения (crates-cross/cpu) и boot (см.
 // MEMORY_LAYOUT ниже) и удаляет файлы, не нужные ответам (`file::delete`).
 // Не init-хук — init выполняется ДО того, как cargo-generate резолвит
 // `--define` в liquid-объект,
@@ -22,7 +22,7 @@
 //  5. Отсев чипов и каскад (или `--define chip_feature`)
 //  6. Свойства чипа без вопросов: ядро, банки, сторож, кэш, сброс, RNG, раскладка
 //  7. Вопросы: ext_flash, ota, config, источник библиотеки, транспорты и протокол, службы, RAM
-//  8. Раскладка памяти и memory.x (app, target-tests, boot)
+//  8. Раскладка памяти и memory.x (cpu, boot)
 //  9. Производные флаги Liquid и удаление файлов под ответы
 // Все переменные Liquid — вызовы `variable::set`, все удаления — `file::delete`.
 
@@ -256,37 +256,6 @@ fn size_in_bytes(text) {
         return parse_int(raw.sub_string(0, raw.len - 1)) * 1024 * 1024;
     }
     parse_int(raw)
-}
-
-/// Число в том виде, в каком его принимает Rust: без суффиксов `memory.x`
-/// (`"32K"` → `"32_768"`), длинные разряды — с подчёркиваниями, чтобы
-/// `clippy::unreadable_literal` не ругался на литерал. Так `cpu::dma_nc`
-/// получает границы MPU-регионов числами: линкерных символов он не читает.
-fn rust_number(text) {
-    let raw = text;
-    raw.replace("_", "");
-    if raw.starts_with("0x") || raw.starts_with("0X") {
-        let digits = raw.sub_string(2, raw.len - 2);
-        let out = "0x";
-        let n = digits.len;
-        for i in 0..n {
-            if i > 0 && (n - i) % 4 == 0 {
-                out += "_";
-            }
-            out += digits.sub_string(i, 1);
-        }
-        return out;
-    }
-    let digits = size_in_bytes(raw).to_string();
-    let out = "";
-    let n = digits.len;
-    for i in 0..n {
-        if i > 0 && (n - i) % 3 == 0 {
-            out += "_";
-        }
-        out += digits.sub_string(i, 1);
-    }
-    out
 }
 
 /// Число из таблицы раскладки с разделителями, как в Rust: `"131_072"`; без них
@@ -1920,13 +1889,6 @@ variable::set("iface_periph", "");
 variable::set("dma_nc", "false");
 // То же для `SRAM4` целиком под буферы BDMA (H7).
 variable::set("bdma_nc", "false");
-// Границы регионов MPU (`cpu::dma_nc`): `cpu` линкерных символов не читает, и
-// числа, которые генерация пишет в `memory.x`, он повторяет у себя. Пустые,
-// пока регион не посчитан раскладкой.
-variable::set("dma_nc_origin", "");
-variable::set("dma_nc_length", "");
-variable::set("bdma_nc_origin", "");
-variable::set("bdma_nc_length", "");
 variable::set("can_kind", "");
 variable::set("usb_kind", "");
 // Список транспортов и признаки видов; итог — после ответов, рядом с `interface`.
@@ -2021,16 +1983,15 @@ if variable::is_set("swap_buffer") {
     // (`cpu::dma_nc`): без него буфер периферии читался бы из кэша устаревшим.
     // Регион есть у каждого M7 (F7, H7, H7R/S), кроме ядра CM4 двухъядерных H7;
     // откуда он взят — решает chip-data-gen. `SRAM4` под BDMA — только у H7.
+    // Границы регионов уезжают только в `memory.x` (`extra_regions` выше):
+    // `cpu::dma_nc` читает их оттуда символами, а в записи раскладки стоит
+    // лишь признак `dma_nc`/`bdma_nc` — второй копии чисел нет.
     if variable::get("cpu") == "cortex-m7" {
-        if m.contains("dma_nc_origin") {
+        if m.contains("dma_nc") {
             variable::set("dma_nc", "true");
-            variable::set("dma_nc_origin", rust_number(m["dma_nc_origin"]));
-            variable::set("dma_nc_length", rust_number(m["dma_nc_length"]));
         }
-        if m.contains("bdma_nc_origin") {
+        if m.contains("bdma_nc") {
             variable::set("bdma_nc", "true");
-            variable::set("bdma_nc_origin", rust_number(m["bdma_nc_origin"]));
-            variable::set("bdma_nc_length", rust_number(m["bdma_nc_length"]));
         }
     }
 
@@ -2173,9 +2134,10 @@ if variable::is_set("swap_buffer") {
     }
     // Секции под буферы DMA (`cpu::dma_nc`): статика с `#[link_section = ".dma_nc"]`
     // (`.bdma_nc` — для BDMA) ложится в non-cacheable регион и размечается в MPU.
-    // Только в memory.x приложения — у bootloader'а кэшей нет. `INSERT AFTER
-    // .gnu.sgstubs`, а не `.uninit`: вставка сразу за `.uninit` ломает проверку
-    // стека в cortex-m-rt под flip-link (проверено сборкой).
+    // Только в карте `cpu`: буферов DMA у bootloader'а нет, а символы
+    // `__dma_nc_*` нужны и ему — `cpu::init` поднимает кэш и там (`dma_symbols`).
+    // `INSERT AFTER .gnu.sgstubs`, а не `.uninit`: вставка сразу за `.uninit`
+    // ломает проверку стека в cortex-m-rt под flip-link (проверено сборкой).
     let dma_sections = [];
     if variable::get("dma_nc") == "true" {
         dma_sections = [
@@ -2334,8 +2296,11 @@ if variable::is_set("swap_buffer") {
         app += app_symbols;
         app += panic_section;
         app += dma_sections;
-        file::write("crates-cross/app/memory.x", app);
-        file::write("crates-cross/target-tests/memory.x", app);
+        // Карта одна на приложение и на тесты на устройстве: probe-rs заливает
+        // тестовый образ на место app, и после сброса в него прыгает тот же
+        // bootloader. Поэтому файл один, а ссылаются на него оба build.rs —
+        // копии, которую надо было бы держать в такт, больше нет.
+        file::write("crates-cross/cpu/memory.x", app);
 
         let boot = [
             "/* Сгенерировано chip-select.rhai: зона bootloader, до ACTIVE. */",
@@ -2351,6 +2316,10 @@ if variable::is_set("swap_buffer") {
         boot.push("__bootloader_active_end   = ORIGIN(ACTIVE) + LENGTH(ACTIVE) - " + base + ";");
         boot += ext_symbols;
         boot += ext_layout;
+        // Регионы под буферы DMA — и в карте bootloader'а: `cpu::init` зовёт
+        // `cache::enable` → `dma_nc::protect` и здесь тоже, а границы
+        // `cpu::dma_nc` читает символами.
+        boot += dma_symbols;
         // Символов `_panic_dump_*` у bootloader'а нет: его паникёр ничего не
         // пишет (`crates-cross/boot/src/main.rs`). Регион `PANIC` в `ram` остаётся —
         // вырезанный из RAM bootloader'а, он не даёт его стеку затереть дамп
@@ -2424,13 +2393,9 @@ if variable::is_set("swap_buffer") {
         app += app_symbols;
         app += panic_section;
         app += dma_sections;
-        file::write("crates-cross/app/memory.x", app);
-        // Тесты на устройстве (crates-cross/target-tests) линкуются туда же, куда
-        // приложение: probe-rs заливает тестовый образ на место app, и после
-        // сброса в него прыгает тот же bootloader. Своей раскладки у них нет —
-        // с базы flash тестовый образ затирал бы bootloader.
-        file::write("crates-cross/target-tests/memory.x", app);
-
+        // Одна карта на app и target-tests: тесты линкуются на место
+        // приложения, поэтому оба build.rs ссылаются на этот файл.
+        file::write("crates-cross/cpu/memory.x", app);
         // FLASH у boot — только его собственная зона, а не весь чип: тогда
         // разросшийся bootloader ловит линкер, а не молчаливое наложение на
         // ACTIVE.
@@ -2457,6 +2422,10 @@ if variable::is_set("swap_buffer") {
         boot.push("__bootloader_dfu_start = ORIGIN(DFU) - " + dfu_base + ";");
         boot.push("__bootloader_dfu_end   = ORIGIN(DFU) + LENGTH(DFU) - " + dfu_base + ";");
         boot += ota_asserts;
+        // Регионы под буферы DMA — и здесь: `cpu::init` зовёт `cache::enable` →
+        // `dma_nc::protect` и в bootloader'е, а границы `cpu::dma_nc` читает
+        // символами.
+        boot += dma_symbols;
         // Символов `_panic_dump_*` у bootloader'а нет: его паникёр ничего не
         // пишет (`crates-cross/boot/src/main.rs`). Регион `PANIC` в `ram` остаётся —
         // вырезанный из RAM bootloader'а, он не даёт его стеку затереть дамп
@@ -2495,10 +2464,8 @@ if variable::is_set("swap_buffer") {
         single += app_symbols;
         single += panic_section;
         single += dma_sections;
-        // Boot удалён строкой выше, писать в него нечего; target-tests получают
-        // ту же раскладку, что и app (см. ветку с OTA выше).
-        file::write("crates-cross/app/memory.x", single);
-        file::write("crates-cross/target-tests/memory.x", single);
+        // Boot удалён строкой выше, писать в него нечего.
+        file::write("crates-cross/cpu/memory.x", single);
     }
 }
 

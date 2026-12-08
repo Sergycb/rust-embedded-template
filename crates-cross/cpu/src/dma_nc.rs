@@ -20,19 +20,32 @@
 //! `static_cell::StaticCell` это значит `StaticCell` вне региона: его флаг
 //! занятости без нуля не работает). Переполнение региона ловит линкер.
 //!
-//! Границы регионов — числа, которые генерация пишет в `memory.x` (`ORIGIN` и
-//! `LENGTH` регионов `DMA_NC` и `SRAM4`) и повторяет здесь: `cpu` линкерных
-//! символов не читает — раскладка памяти принадлежит приложению, а MPU нужно
-//! разметить до включения кэша данных, на старте. Требования MPU к ним (размер —
-//! степень двойки не меньше 32 байт, адрес кратен размеру) держат `ASSERT`'ы в
-//! `memory.x` — на линковке, до прошивки.
+//! Границы регионов — символы `memory.x` (`__dma_nc_start`/`__dma_nc_end`,
+//! `__bdma_nc_*`): значение символа — его адрес, как у границ разделов в
+//! `app::layout`. Копии чисел здесь нет нарочно: раскладку считает генерация,
+//! и вторая копия разошлась бы с ней молча. MPU размечается до включения кэша
+//! данных, на старте; требования к регионам (размер — степень двойки не меньше
+//! 32 байт, адрес кратен размеру) держат `ASSERT`'ы в `memory.x` — на линковке,
+//! до прошивки.
+
+#[expect(
+    unsafe_code,
+    reason = "символы `memory.x` объявляются только в `unsafe extern`; читается лишь их адрес (`&raw const`)"
+)]
+unsafe extern "C" {
+    /// Начало региона `DMA_NC` (`memory.x`).
+    static __dma_nc_start: u8;
+    /// Конец региона `DMA_NC`.
+    static __dma_nc_end: u8;
+{%- if bdma_nc == "true" %}
+    /// Начало `SRAM4` — единственной памяти BDMA.
+    static __bdma_nc_start: u8;
+    /// Конец `SRAM4`.
+    static __bdma_nc_end: u8;
+{%- endif %}
+}
 
 use cortex_m::peripheral::MPU;
-
-/// Регионы MPU, по порядку: `(адрес, размер)`; первому достаётся [`FIRST_REGION`],
-/// каждому следующему — на единицу меньше. `DMA_NC` — буферы DMA1/DMA2, MDMA,
-/// Ethernet, SDMMC{% if bdma_nc == "true" %}; `SRAM4` целиком — буферы BDMA{% endif %}.
-const REGIONS: [(u32, u32); {% if bdma_nc == "true" %}2{% else %}1{% endif %}] = [({{dma_nc_origin}}, {{dma_nc_length}}){% if bdma_nc == "true" %}, ({{bdma_nc_origin}}, {{bdma_nc_length}}){% endif %}];
 
 /// Сколько регионов размечается: `DMA_NC`{% if bdma_nc == "true" %} и `SRAM4`{% endif %}.
 const COUNT: usize = {% if bdma_nc == "true" %}2{% else %}1{% endif %};
@@ -48,6 +61,26 @@ const RBAR_VALID: u32 = 1 << 4;
 
 // Номера идут от `FIRST_REGION` вниз до нуля: регионов не больше восьми.
 const _: () = assert!(COUNT <= FIRST_REGION as usize + 1);
+
+/// Регионы MPU, по порядку: `(адрес, размер)`; первому достаётся [`FIRST_REGION`],
+/// каждому следующему — на единицу меньше. `DMA_NC` — буферы DMA1/DMA2, MDMA,
+/// Ethernet, SDMMC{% if bdma_nc == "true" %}; `SRAM4` целиком — буферы BDMA{% endif %}.
+///
+/// Функция, а не `const`: адрес символа в const-вычислении запрещён
+/// («pointers cannot be cast to integers during const eval»).
+fn regions() -> [(u32, u32); COUNT] {
+    [
+        region(&raw const __dma_nc_start, &raw const __dma_nc_end),
+{%- if bdma_nc == "true" %}
+        region(&raw const __bdma_nc_start, &raw const __bdma_nc_end),
+{%- endif %}
+    ]
+}
+
+/// `(адрес, размер)` региона по его границам; адресное пространство МК 32-битное.
+fn region(start: *const u8, end: *const u8) -> (u32, u32) {
+    (start as u32, end as u32 - start as u32)
+}
 
 /// Помечает регионы буферов DMA в MPU non-cacheable и включает MPU. Зовётся один
 /// раз, из `cpu::cache`, до включения кэша данных.
@@ -73,7 +106,7 @@ pub fn protect(mpu: &mut MPU) {
         mpu.ctrl.write(0);
         cortex_m::asm::dmb();
         let mut region = FIRST_REGION;
-        for (start, len) in REGIONS {
+        for (start, len) in regions() {
             mpu.rbar.write(start | RBAR_VALID | region);
             mpu.rasr.write(rasr(len));
             region -= 1;

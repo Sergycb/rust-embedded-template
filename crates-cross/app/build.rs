@@ -9,11 +9,6 @@ use shadow_rs::ShadowBuilder;
 
 fn main() {
     println!("cargo::rerun-if-changed=build.rs");
-    // Без этой строки правка раскладки памяти не вызывает перелинковку, и
-    // `build`/`flash` продолжают работать со старой — молча. Актуально ровно
-    // тогда, когда `memory.x` правят руками: у `boot` и `target-tests` такая
-    // строка есть с самого начала.
-    println!("cargo::rerun-if-changed=memory.x");
 {%- if net_services contains "rest" %}
     require("rest-token.txt", "токена REST API");
 {%- endif %}
@@ -27,7 +22,20 @@ fn main() {
     let manifest = PathBuf::from(
         std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR задаёт cargo"),
     );
-    println!("cargo::rustc-link-search={}", manifest.display());
+    // Раскладка памяти — знание чипа, поэтому файл лежит в `cpu`
+    // (`crates-cross/cpu/memory.x`), а путь к нему печатает потребитель.
+    // Печатать его из `cpu/build.rs` нельзя: каталог зависимости стоит в `-L`
+    // раньше своего, и bootloader — он тоже линкует `cpu` — получил бы карту
+    // приложения вместо собственной.
+    //
+    // `rerun-if-changed` — без него правка раскладки не вызывает
+    // перелинковку, и `build`/`flash` продолжают работать со старой, молча.
+    let cpu = manifest
+        .parent()
+        .expect("app лежит в crates-cross/app")
+        .join("cpu");
+    println!("cargo::rustc-link-search={}", cpu.display());
+    println!("cargo::rerun-if-changed={}", cpu.join("memory.x").display());
 
     // `[env]` из `crates-cross/.cargo/config.toml` читают `env!` в `bsp` и
     // `app`; cargo не считает правку `config.toml` изменением входа

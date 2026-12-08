@@ -207,7 +207,7 @@ pub fn ota_image(elf: &Path) -> Result<OtaImage, anyhow::Error> {
     anyhow::ensure!(
         layout == boot_layout,
         "раскладка памяти приложения ({layout:#010x}) и bootloader'а ({boot_layout:#010x}) \
-         разошлась: границы BOOTLOADER_STATE/ACTIVE/DFU в crates-cross/app/memory.x и \
+         разошлась: границы BOOTLOADER_STATE/ACTIVE/DFU в crates-cross/cpu/memory.x и \
          crates-cross/boot/memory.x обязаны совпадать. Поправьте memory.x и пересоберите; \
          если раскладка сменилась намеренно, новый bootloader прошивается по проводу — \
          образом по OTA её не сменить (устройство отвергнет его на Finish)",

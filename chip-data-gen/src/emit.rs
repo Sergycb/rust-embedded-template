@@ -68,14 +68,14 @@ pub(crate) fn format_memory_layouts(
             if m.erase_zero { "true" } else { "false" },
         );
         // Только у чипов с регионом `DMA_NC` (`SRAM4` под BDMA — у H7): по
-        // наличию ключа хук включает `dma_nc` и `bdma_nc`.
-        if let Some(dma) = &m.dma_nc {
-            push_field(&mut out, "dma_nc_origin", &format_addr(dma.origin));
-            push_field(&mut out, "dma_nc_length", &format_size(dma.length));
+        // наличию ключа хук включает `dma_nc` и `bdma_nc`. Границы региона —
+        // строка `MEMORY` в `extra_regions` выше, и чисел здесь нет: их вторая
+        // копия разошлась бы с ней молча (`cpu::dma_nc` читает символы).
+        if m.dma_nc.is_some() {
+            push_field(&mut out, "dma_nc", "true");
         }
-        if let Some((origin, length)) = m.bdma_nc {
-            push_field(&mut out, "bdma_nc_origin", &format_addr(origin));
-            push_field(&mut out, "bdma_nc_length", &format_size(length));
+        if m.bdma_nc.is_some() {
+            push_field(&mut out, "bdma_nc", "true");
         }
         // Только у чипов с разрывом между банками — по наличию ключа хук и
         // решает, что DFU пишется через регион банка.

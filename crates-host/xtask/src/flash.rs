@@ -144,7 +144,7 @@ fn check_image_origin(sh: &xshell::Shell, profile: &str) -> Result<(), anyhow::E
     let (name, partition) = app_region(&regions).with_context(|| {
         format!(
             "в {} нет ни региона ACTIVE, ни FLASH — адрес образа не с чем сверять",
-            root_dir().join("crates-cross/app/memory.x").display(),
+            root_dir().join("crates-cross/cpu/memory.x").display(),
         )
     })?;
     ensure_image_base(base, name, partition)
