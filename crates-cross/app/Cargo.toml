@@ -33,7 +33,7 @@ harness = false
 # имя, и рабочий `app` (`app.bin` из `cargo xtask build`, `cargo flash -p app
 # --bin app`) с ним не спутать. Голый `cargo build` собирает оба; `cargo xtask
 # build` и прошивка — только `--bin app`, `cargo xtask test host-target` —
-# `--bin test-ota`, `cargo xtask lint cross` линтует оба. Есть только с
+# `--bin test-ota`, `cargo xtask lint` линтует оба. Есть только с
 # protobuf: сценарии OTA по протоколу пока написаны только под него.
 [[bin]]
 name = "test-ota"

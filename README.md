@@ -29,7 +29,7 @@ cargo generate --git https://github.com/Sergycb/rust-embedded-template
 
 Дальше генерация спросит CI-провайдера, чип и состав проекта. Для скриптов и CI есть
 строгий `--define`: опечатка и невозможное для чипа значение дают ошибку с объяснением.
-Полная механика — [maintenance/MAINTAINING.md](maintenance/MAINTAINING.md).
+Полная механика — [MAINTAINING.md](MAINTAINING.md).
 
 ## Проверки
 
@@ -40,14 +40,14 @@ cargo run --manifest-path chip-data-gen/Cargo.toml --bin template-check -- --qui
 ```
 
 Перед вливанием в `master` — полный `template-check`; уровни и время — в
-[maintenance/MAINTAINING.md](maintenance/MAINTAINING.md).
+[MAINTAINING.md](MAINTAINING.md).
 
 ## Документация
 
 - [docs/architecture.md](docs/architecture.md) — границы крейтов и куда класть код.
 - [docs/hardware.md](docs/hardware.md) — тактирование, flash, OTA, сторож.
 - [docs/development.md](docs/development.md) — первый узел, тесты, службы.
-- [maintenance/MAINTAINING.md](maintenance/MAINTAINING.md) — механика шаблона.
+- [MAINTAINING.md](MAINTAINING.md) — механика шаблона.
 
 ## Лицензия
 

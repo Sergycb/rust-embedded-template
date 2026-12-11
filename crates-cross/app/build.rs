@@ -114,7 +114,7 @@ fn watch_git(root: &Path) {
 
 /// Секрет службы из корня проекта, который `src/net.rs` вшивает
 /// `include_str!`/`include_bytes!`. Без файла компилятор сказал бы только
-/// «couldn't read»; файл создаёт `cargo xtask` (`build`, `lint cross`,
+/// «couldn't read»; файл создаёт `cargo xtask` (`build`, `lint`,
 /// прошивка), а голый `cargo build`/`cargo run` в свежем проекте — нет.
 fn require(file: &str, what: &str) {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -123,7 +123,7 @@ fn require(file: &str, what: &str) {
     println!("cargo::rerun-if-changed={}", path.display());
     assert!(
         path.exists(),
-        "нет {} — {what}. Его создаёт `cargo xtask build` (или `cargo xtask lint cross`); \
+        "нет {} — {what}. Его создаёт `cargo xtask build` (или `cargo xtask lint`); \
          запустите её один раз из корня проекта и закоммитьте файл",
         path.display()
     );

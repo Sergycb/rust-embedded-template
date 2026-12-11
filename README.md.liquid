@@ -174,7 +174,7 @@ cargo xtask build                  # cross: debug + release{% if ota == "true" %
 {%- if ota == "true" %}
 cargo xtask sign                   # подписать уже собранный app.bin (так подписывает релиз)
 {%- endif %}
-cargo xtask lint [cross]           # fmt --check + clippy -D warnings (host или cross; у host ещё cargo doc)
+cargo xtask lint                   # host + cross: fmt --check + clippy -D warnings (+ cargo doc у host)
 cargo xtask test [host|target|host-target|all]
 cargo xtask pins [БЛОК|ПИН]        # справочник по чипу
 cargo xtask panic-info             # причина последнего падения, снятая с платы

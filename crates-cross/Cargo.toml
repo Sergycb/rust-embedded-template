@@ -23,7 +23,7 @@ rust-version = "1.100"
 [workspace.lints.rust]
 # `#[embedded_test::tests]` генерирует ветку под `cfg(rust_analyzer)`, чтобы IDE
 # видела тела тестов как обычный код. Для rustc этот cfg неизвестен, и
-# `-D warnings` в `cargo xtask lint cross` превращал бы предупреждение в ошибку.
+# `-D warnings` в `cargo xtask lint` превращал бы предупреждение в ошибку.
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(rust_analyzer)"] }
 # `warn`, а не `deny`, как в корневом workspace: unsafe в `crates-cross` есть
 # и оправдан — {% if ota == "true" %}прыжок в образ и символ ключа подписи в `boot`, {% endif %}поллинг
@@ -33,7 +33,7 @@ unexpected_cfgs = { level = "warn", check-cfg = ["cfg(rust_analyzer)"] }
 # срабатывает в коде макроса, как у `#[exception]` в `app/src/fault.rs`), и это весь
 # unsafe этого воркспейса, который видит clippy (проверено прогоном с
 # `-W unsafe_code`, а не перечислением файлов). Вместе с `-D warnings` в
-# `cargo xtask lint cross` линт делает новый unsafe ошибкой сборки — то есть
+# `cargo xtask lint` линт делает новый unsafe ошибкой сборки — то есть
 # добавить его можно, только обдумав, и нигде он не спрячется.
 unsafe_code = "warn"
 # Публичные типы печатаются в логах и в сообщениях `expect`: без `Debug` их
@@ -58,7 +58,7 @@ large_stack_arrays      = "warn"
 undocumented_unsafe_blocks = "warn"
 # `pedantic`: приведения без `as`, `# Errors`/`# Panics` в doc, `#[must_use]`.
 # Приоритет -1, иначе группа конфликтует с отдельными линтами (clippy
-# `lint_groups_priority`). `warn` вместе с `-D warnings` в `cargo xtask lint cross`
+# `lint_groups_priority`). `warn` вместе с `-D warnings` в `cargo xtask lint`
 # даёт ошибку сборки, поэтому исключения пишутся точечно:
 # `#[expect(lint, reason = "…")]`, а не `#[allow]`.
 pedantic                  = { level = "warn", priority = -1 }

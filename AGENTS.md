@@ -10,7 +10,7 @@ Embedded-проект на STM32 (Rust, `no_std`, [Embassy](https://embassy.dev)
 
 - **Репозиторий шаблона** (признак — каталог `chip-data-gen/` и файл `chip-select.rhai` в корне):
   в файлах шаблона живёт Liquid, `crates-cross/` в самом репозитории не собирается —
-  `maintenance/MAINTAINING.md`. В сгенерированные проекты этот файл не копируется.
+  `MAINTAINING.md`. В сгенерированные проекты этот файл не копируется.
 - **Сгенерированный проект**: после разрешения Liquid остаются только активные ветки;
   файл применим как есть.
 
@@ -68,15 +68,15 @@ Liquid-ветки `if` ниже — ветки генерации. Общие и
 Порядок обязателен, каждая команда — отдельным запуском до `EXIT=0`:
 
 ```
-cargo xtask lint          # domain: fmt --check + clippy -D warnings + cargo doc
+cargo xtask lint          # host: fmt + clippy + doc; cross: fmt + clippy
 cargo xtask test host     # domain: cargo nextest + doc-тесты
 
-cargo xtask lint cross    # cross: fmt --check + clippy -D warnings
 cargo xtask build         # cross: debug + release
 ```
 
-- В репозитории шаблона `lint cross` и `build` невыполнимы (Liquid в `crates-cross`);
-  вместо них — `template-check`, уровень по `maintenance/MAINTAINING.md`, «Какой уровень когда».
+- В репозитории шаблона `lint` проверяет только host, а `build` невыполним (Liquid
+  в `crates-cross`); cross проверяет `template-check`, уровень по `MAINTAINING.md`,
+  «Какой уровень когда».
 - В сгенерированном проекте сюда же `rumdl check .` — [docs/development.md](docs/development.md).
 - Описание команд и таблицы — [README.md](README.md).
 
@@ -238,10 +238,10 @@ cargo xtask build         # cross: debug + release
 ## Карта документации
 
 `docs/` — три руководства: `architecture.md` (границы и куда класть код), `hardware.md`
-(тактирование, flash, OTA, сторож, диагностика, распиновка), `development.md` (первый узел, тесты, службы, конвенции); механика шаблона — `maintenance/MAINTAINING.md` (только репозиторий шаблона).
+(тактирование, flash, OTA, сторож, диагностика, распиновка), `development.md` (первый узел, тесты, службы, конвенции); механика шаблона — `MAINTAINING.md` (только репозиторий шаблона).
 
 ## Перед тем как отчитаться
 
 Не сообщать о завершении задачи, пока все команды порядка проверки не прошли (`EXIT=0`) —
-по одной, чтобы видно было, какая упала. В репозитории шаблона вместо `lint cross` и
-`build` — `template-check`, уровень по `maintenance/MAINTAINING.md`.
+по одной, чтобы видно было, какая упала. В репозитории шаблона `lint` проверяет только
+host, а вместо `build` — `template-check`, уровень по `MAINTAINING.md`.

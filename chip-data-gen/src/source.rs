@@ -40,11 +40,9 @@ const LIQUID_ENDIF: &str = "{% endif %}";
 const LIQUID_ELSE: &str = "{% else %}";
 
 /// Каталоги рабочей копии (от корня, через `/`), которым во временной копии не
-/// место: служебные каталоги агентов и их git worktree. Это чужие копии
-/// шаблона со своими `Cargo.toml` — и Liquid другой ревизии в них уронил бы
-/// `strip_liquid_from_manifests` (`{% unless` → `ensure!`). Прочие вложенные
-/// worktree и репозитории `copy_dir_recursive` узнаёт по `.git` внутри.
-const NOT_COPIED: &[&str] = &[".claude/worktrees", ".kilo/worktrees", ".remember"];
+/// место: состояние агентского инструмента. Прочие вложенные worktree и
+/// репозитории `copy_dir_recursive` узнаёт по `.git` внутри.
+const NOT_COPIED: &[&str] = &[".remember"];
 
 /// Имя временной копии в `temp_dir()` и, с `.lock`, её блокировки.
 const COPY_NAME: &str = "chip-data-gen-repo";
@@ -309,7 +307,7 @@ pub(crate) fn probe_rs_version() -> anyhow::Result<String> {
 
 /// Множество идентификаторов чипов, которые знает локально установленный
 /// `probe-rs` (`probe-rs chip list`), например `STM32F407VE` — без суффикса
-/// корпус/темп.диапазон (`Tx`/`Hx`/...), см. обоснование в maintenance/MAINTAINING.md
+/// корпус/темп.диапазон (`Tx`/`Hx`/...), см. обоснование в MAINTAINING.md
 /// («Плейсхолдеры шаблона»).
 pub(crate) fn probe_rs_chip_names() -> anyhow::Result<BTreeSet<String>> {
     let output = Command::new("probe-rs")

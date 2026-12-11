@@ -1212,7 +1212,7 @@ fn state_and_config_lengths_are_multiples_of_their_erase_size() {
 /// Списки чипов в `chip-data/` собраны из чип-фич конкретной версии
 /// `embassy-stm32`. Связь «подняли версию — перегенерируйте» до появления
 /// штампа держалась только на памяти мейнтейнера: бот в `crates-cross/Cargo.toml`
-/// шаблона не дотягивается (maintenance/MAINTAINING.md, «Версии зависимостей: бот сюда не
+/// шаблона не дотягивается (MAINTAINING.md, «Версии зависимостей: бот сюда не
 /// дотягивается»), версию поднимают руками, и забытая перегенерация оставила бы
 /// списки от старой — расхождение вылезло бы у пользователя шаблона при генерации.
 ///
@@ -3688,10 +3688,9 @@ fn watchdog_and_link_port_follow_the_choices() {
 /// `cargo generate` упадёт на неопределённой переменной.
 fn template_variables() -> std::collections::BTreeSet<String> {
     // Обход — по `git ls-files`, а не по рабочему дереву: в рабочем дереве
-    // лежат чужие worktree и служебные каталоги агентов, а `.claude/rules`,
-    // который едет в проект с Liquid, обход каталогов пропускал вместе со
-    // всем `.claude`. Сам хук, таблицы `chip-data/` и генератор не шаблон: в
-    // них Liquid встречается как текст.
+    // лежат чужие worktree и служебные каталоги, которые не являются шаблоном.
+    // Сам хук, таблицы `chip-data/` и генератор не шаблон: в них Liquid
+    // встречается как текст.
     let files: Vec<&str> = tracked_files()
         .iter()
         .map(String::as_str)
@@ -5184,13 +5183,9 @@ fn protocols_that_do_not_fit_are_marked() {
 /// Версии, закреплённые ради воспроизводимого релиза и стабильного CI,
 /// записаны в нескольких файлах (docs/development.md, «Тулчейн запинен»):
 /// rustc — в `rust-toolchain.toml` и образах `rust:` GitLab, `flip-link` — в
-/// `setup` и обоих CI, `rumdl`/`lychee` — в `setup` и джобах документации.
+/// `setup` и обоих CI, `rumdl` — в `setup` и джобах документации.
 /// Поднятая в одном месте версия молча развела бы CI с локальным прогоном.
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "одна таблица версий: разнести её — разнести и повод сверять их вместе"
-)]
 fn pinned_versions_agree() {
     let read = |path: &str| {
         std::fs::read_to_string(repo_root().join(path))
@@ -5247,17 +5242,6 @@ fn pinned_versions_agree() {
             (".gitlab-ci.yml", "RUMDL_VERSION: \""),
         ],
     );
-    check(
-        "lychee",
-        &[
-            (
-                ".github/workflows/links.yml",
-                "cargo install lychee --version ",
-            ),
-            (".gitlab-ci.yml", "LYCHEE_VERSION: \""),
-        ],
-    );
-
     // Версии общих крейтов записаны в двух манифестах: в корневом — для
     // host-тестов, в `crates-cross` — для прошивки. Разъедутся — Cargo возьмёт
     // две несовместимые копии, и типы на границе `ports` перестанут сходиться.
