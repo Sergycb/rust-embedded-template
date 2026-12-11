@@ -115,7 +115,7 @@ tokio        = { version = "1.54.1", default-features = false, features = ["rt",
 # снимает с задачи знание о графе, но не о типах, которыми граф с ней
 # разговаривает: `Heartbeat`, `Readiness` и хэндлы каналов приходят отсюда, а
 # `RpcService`/`AskService` и их хэндлы — из `sync-request`.
-# Фичи здесь не объявлены: атрибуты `instance!` и `metadata-name` включает
+# Фичи здесь не объявлены: атрибуты `instance!` включает
 # `crates-cross/Cargo.toml` — граф их и пишет; в прошивке фичи складываются.
 # {%- comment %}
 # В репозитории шаблона — настоящий адрес, иначе workspace не собрать; в

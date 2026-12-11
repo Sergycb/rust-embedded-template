@@ -84,8 +84,8 @@ defmt = { workspace = true, optional = true }
 # docs/architecture.md, «Цена решения…».
 # Фичи `supervisor` — под них спрятаны его типы, все выключены по умолчанию;
 # здесь включены те, что называет `domain`: `watchdog` — `Heartbeat`,
-# `startup` — `Readiness`. Фичи графа (`metadata-name`, блок `watchdog:`,
-# `deps:`/`ready`) просит `crates-cross/Cargo.toml`.
+# `startup` — `Readiness`. Фичи графа (блок `watchdog:`, `deps:`/`ready`)
+# просит `crates-cross/Cargo.toml`.
 supervisor = { workspace = true, features = [
     "watchdog",
     "startup",

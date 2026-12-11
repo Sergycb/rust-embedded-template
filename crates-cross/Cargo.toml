@@ -272,11 +272,6 @@ assign-resources = { version = "0.5.0" }
 # аппаратным сбросом — `before_reset` в `cpu::wdg`, застой и восстановление
 # узла — наблюдатель `observe:` в `graph.rs`, исход прогона — тело задачи.
 #
-# * `metadata-name` — имя узла из `instance!` попадает в
-#   `embassy_executor::Metadata`, то есть в defmt-виды задач и в дампы, где
-#   иначе стоял бы непрозрачный идентификатор. Занимает flash: по
-#   `&'static str` на узел.
-#
 # * `startup` — `deps:` и `ready` графа: порядок входа узлов и уровень
 #   готовности, на который ссылается `deps: [OTA ready]`.
 #
@@ -287,7 +282,6 @@ assign-resources = { version = "0.5.0" }
 #   блок `watchdog:` и `deps:`/`ready` самого графа. Атрибут без фичи —
 #   ошибка компиляции с её именем.
 supervisor       = { git = "{{rust_lib}}.git", rev = "{{rust_lib_rev}}", features = [
-	"metadata-name",
 	"startup",
 	"watchdog",
 ] }
