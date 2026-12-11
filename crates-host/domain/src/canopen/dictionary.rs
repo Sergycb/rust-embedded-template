@@ -38,7 +38,7 @@ const START_BYTES: usize = 4;
 const CHUNK_HEADER: usize = 4;
 
 /// Клиент входа `ASK` узла OTA — поле `ota_ask` контекста узла CANopen.
-pub(crate) type Asker<'a> = supervisor::Asker<'a, Request, Reply, ()>;
+pub(crate) type Asker<'a> = crate::ota::Asker<'a, ()>;
 
 /// Объект OTA словаря: ставит команды и показывает исход последней.
 ///

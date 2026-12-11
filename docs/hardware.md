@@ -83,6 +83,12 @@
   (прерывательный приоритет, второе ядро) — менять тип мьютекса, иначе доступ к
   флешу перестанет быть эксклюзивным. Это же допущение стоит за любым другим
   мьютексом флеша — менять их вместе.
+- Мьютекс этот — из `embassy-sync` 0.8, и это не отставание: `embassy-embedded-hal`
+  0.6 (разделы флеша, `BlockingPartition`) и `embassy-boot` 0.7 объявляют
+  `embassy-sync = "0.8.0"`, а их `RawMutex` — трейт именно 0.8. Вторая копия, 0.9,
+  приезжает через `domain` и `supervisor`; границы между копиями нет: службы
+  `sync-request` и `Watch` узлов объявлены `static` в графе на
+  `CriticalSectionRawMutex` из 0.9.
 {%- endif %}
 {%- if bank_switch != "" %}
 
@@ -176,7 +182,8 @@
 
 - Объект собран `cpu::init` и лежит полем `watchdog` у `Board`; блок `watchdog:`
   графа запускает его в прологе `spawn_all`
-  (`= {% if ota == "true" %}boot.{% endif %}board.watchdog.arm()`).
+  (`= {% if ota == "true" %}board.{% endif %}board.watchdog.arm()`; параметр
+  `spawn_all` макрос называет `board`).
   Взведённый IWDG не останавливается, а кормить начинает тикер графа, поэтому
   между этими моментами должно быть как можно меньше кода.
 - Состояний два: `UnarmedBoardWatchdog` и `BoardWatchdog`. `HardwareWatchdog`

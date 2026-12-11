@@ -78,22 +78,26 @@ ports = { workspace = true }
 defmt-or-log = { workspace = true }
 log = { workspace = true, optional = true }
 defmt = { workspace = true, optional = true }
-# Задачи узлов живут здесь вместе со своими фрагментами, и `supervisor` нужен
-# им ради контекста узла в сигнатуре задачи; с ним транзитивно приезжает
-# `embassy-executor` — цена этого решения: docs/architecture.md, «Цена решения…».
-# Слова DSL у `supervisor` — под фичами, все выключены по умолчанию; здесь
-# включены те, что пишут фрагменты `domain`: `local` у слотов —
-# `local-resources`, `watchdog:` — `watchdog`, `ready` и `deps:` — `startup`,
-# `request:`/`serves:`/`asks:` — `request`. Фичи графа (`metadata-name`,
-# блок `watchdog:`) просит `crates-cross/Cargo.toml`.
+# Задачи узлов живут здесь вместе со своими контекстами, и `supervisor` нужен
+# им ради `Heartbeat`/`Readiness`/`Duration` в сигнатуре и теле задачи; с ним
+# транзитивно приезжает `embassy-executor` — цена этого решения:
+# docs/architecture.md, «Цена решения…».
+# Фичи `supervisor` — под них спрятаны его типы, все выключены по умолчанию;
+# здесь включены те, что называет `domain`: `watchdog` — `Heartbeat`,
+# `startup` — `Readiness`. Фичи графа (`metadata-name`, блок `watchdog:`,
+# `deps:`/`ready`) просит `crates-cross/Cargo.toml`.
 supervisor = { workspace = true, features = [
-    "local-resources",
     "watchdog",
-    # {%- if ota == "true" %}
     "startup",
-    "request",
-    # {%- endif %}
 ] }
+# Службы «запрос — ответ» (`CMD`/`ASK` узла OTA): `domain` называет типы их
+# хэндлов в контексте узла, а `static` объявляет граф.
+sync-request = { workspace = true }
+# Примитивы узлов: `Watch` у `CPU_LOAD` (`watch::Sender` в контексте), мьютекс
+# карты регистров, общей у нескольких узлов Modbus, и тот, на котором стоят
+# службы `sync-request`. 0.9 — версия `supervisor`, иначе в прошивке
+# оказалось бы две несовместимые копии.
+embassy-sync = { workspace = true }
 # Прямо, а не транзитивно через `supervisor`: `Ticker`/`Timer`/`Duration` стоят
 # в теле задачи, а не только в её сигнатуре.
 embassy-time = { workspace = true }
@@ -126,9 +130,6 @@ portable-atomic = { workspace = true }
 # Обоснование выбора — `//!` модуля `domain::modbus`.
 rusty-modbus-codec = { workspace = true }
 rusty-modbus-types = { workspace = true }
-# Мьютекс карты регистров, общей у нескольких узлов Modbus
-# (`modbus::SharedRegisters`).
-embassy-sync = { workspace = true }
 # {%- endif %}
 # {%- if has_protobuf == "true" %}
 # Узел PROTOBUF (`domain::protobuf`): разбор и кодирование сообщений protobuf. Схему

@@ -24,7 +24,7 @@ cargo generate --git https://github.com/Sergycb/rust-embedded-template
 ```
 
 > [!IMPORTANT]
-> Адрес `rust-lib` (`supervisor`, `watchdog`) в шаблон не зашит: генерация спрашивает
+> Адрес `rust-lib` (`supervisor`, `watchdog`, `sync-request`) в шаблон не зашит: генерация спрашивает
 > его текстом. Это ваш git-репозиторий с этими крейтами; без него проект не соберётся.
 
 Дальше генерация спросит CI-провайдера, чип и состав проекта. Для скриптов и CI есть

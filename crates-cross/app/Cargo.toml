@@ -103,16 +103,17 @@ adapters-logic = { workspace = true }
 embassy-net = { workspace = true }
 {%- endif %}
 shadow-rs = { workspace = true }
-# Граф задач в graph.rs — настоящий код, а не пример: compose-site фрагментов
-# из `domain`, блок `watchdog:`, `spawn_all` в задаче `start` бинарника.
+# Граф задач в graph.rs — настоящий код, а не пример: compose-site узлов из
+# `domain`, блок `watchdog:`, `spawn_all` в задаче `start` бинарника.
 #
-# И единственная зависимость графа — это обещание самого `supervisor`
-# (`supervisor-sole-dep-fixture` в rust-lib): всё, что compose-site называет
-# сам, — `Duration` для `check_every:`, `Liveness` в сигнатуре наблюдателя
-# (`observe:`), `HardwareWatchdog` — он реэкспортирует публичными путями.
-# Реализация трейта над IWDG живёт в `cpu` (cpu/src/wdg.rs), и там `watchdog`
-# стоит прямой зависимостью; граф получает оттуда готовый тип.
+# Прямые зависимости графа — `supervisor` (макрос `supervisor_graph!`,
+# `Heartbeat`, `Readiness`, `Duration`, `Liveness`) и `sync-request` (службы
+# `CMD`/`ASK` узла OTA объявлены `static` прямо в графе). `embassy-sync` 0.9,
+# на которой они стоят, граф берёт через `supervisor::__private`: у прошивки
+# своя копия 0.8 — её держат `embassy-embedded-hal` и `embassy-boot`.
+# Реализация `HardwareWatchdog` над IWDG живёт в `cpu` (cpu/src/wdg.rs).
 supervisor = { workspace = true }
+sync-request = { workspace = true }
 #
 # `embassy-stm32` здесь нет и быть не должно: про чип знает `cpu`, а
 # приложение — только про объекты, которые тот отдаёт (`crate::Board`).

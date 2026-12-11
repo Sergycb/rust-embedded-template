@@ -87,7 +87,7 @@ use zencan_node::object_dict::ODEntry;
 use zencan_node::{Callbacks, Node, restore_stored_comm_objects, restore_stored_objects};
 
 // {%- if ota == "true" %}
-use crate::ota::{ClientId, Reply, Request};
+use crate::ota::ClientId;
 // {%- endif %}
 use crate::settings::{Error as SettingsError, Settings};
 use crate::tick::{deadline, next_tick};
@@ -97,43 +97,12 @@ pub use dictionary::{Dictionary, dictionary, serial};
 pub use dictionary::{OTA, OTA_INDEX, Object};
 // {%- endif %}
 
-// Узел объявлен рядом со своей задачей.
+// Узел объявлен в графе.
 //
-// `<C>` и `<S>` — параметры фрагмента: шину и хранилище настроек над
-// носителем платы (`settings::Settings<…>`) `domain` не видит. `local` — шина и хранилище вправе быть `!Send`
-// (периферия). Словарь — обычный слот: ссылки на `static` — `Send`. Стек и
-// его колбэки слотов не занимают: они в кадре задачи (`task`).
-supervisor::supervisor_fragment! {
-    name: CANOPEN_FRAG<C, S>;
-    boot: inputs: struct $crate::canopen::CanOpenWiring;
-
-    node resources: [
-            /// Шина CAN платы.
-            BUS: local C = inputs.bus,
-            /// Адрес узла на шине, 1..=127.
-            NODE_ID: u8 = inputs.node_id,
-            /// Словарь объектов устройства.
-            DICTIONARY: $crate::canopen::Dictionary = inputs.dictionary,
-            /// Хранилище сохранённых объектов и адреса узла; `None` — раздела
-            /// настроек у проекта нет, и узел ничего не сохраняет.
-            SETTINGS: local Option<S> = inputs.settings,
-            /// Серийный номер объекта идентичности (0x1018:04).
-            SERIAL: u32 = inputs.serial,
-            // {%- if ota == "true" %}
-            /// Номер клиента узла OTA — транспорта.
-            OTA_CLIENT: $crate::ota::ClientId = inputs.ota_client
-            // {%- endif %}
-        ],
-        // {%- if ota == "true" %}
-        // Команды объекта OTA словаря ([`OTA`]) — на вход `ASK` узла OTA без
-        // ожидания исхода: узел обслуживает шину, пока OTA стирает раздел.
-        // Квота — одна команда: следующую объект не ставит до исхода.
-        asks: [OTA.ASK: $crate::ota::Request -> $crate::ota::Reply; 1 tag ()],
-        // {%- endif %}
-        ctx: $crate::canopen::CanOpenCtx,
-        task: $crate::canopen::task;
-}
-
+// `<C>` и `<S>` — параметры контекста: шину и хранилище настроек над
+// носителем платы (`settings::Settings<…>`) `domain` не видит. Оба вправе быть
+// `!Send` (периферия), и задаче это не помеха. Стек и его колбэки в контексте
+// не живут: они в кадре задачи (`task`).
 /// Такт обработки: как часто узел зовёт `Node::process`, даже если кадров нет.
 ///
 /// На такте держатся heartbeat (период обычно от 100 мс), таймауты SDO и
@@ -178,6 +147,33 @@ const _: () = assert!(
     READ_SCRATCH >= STORE_CAPACITY,
     "READ_SCRATCH не вмещает STORE_CAPACITY"
 );
+
+#[expect(
+    missing_debug_implementations,
+    reason = "объекты платы в контексте (`Stack`, `Tcp`, `Updater`, шина, поток) не реализуют Debug"
+)]
+pub struct CanOpenCtx<'a, C, S> {
+    /// Шина CAN платы.
+    pub bus: &'a mut C,
+    /// Адрес узла на шине, 1..=127.
+    pub node_id: u8,
+    /// Словарь объектов устройства.
+    pub dictionary: Dictionary,
+    /// Хранилище сохранённых объектов и адреса узла; `None` — раздела
+    /// настроек у проекта нет, и узел ничего не сохраняет. Ссылкой: граф
+    /// кладёт его в `StaticCell`, а тест после прогона смотрит в тот же флеш.
+    pub settings: &'a mut Option<S>,
+    /// Серийный номер объекта идентичности (0x1018:04).
+    pub serial: u32,
+    // {%- if ota == "true" %}
+    /// Номер клиента узла OTA — транспорта.
+    pub ota_client: ClientId,
+    /// Вход `ASK` узла OTA: команды объекта OTA словаря ([`OTA`]) без
+    /// ожидания исхода — узел обслуживает шину, пока OTA стирает раздел.
+    /// Квота ребра — одна команда: следующую объект не ставит до исхода.
+    pub ota_ask: crate::ota::Asker<'static, ()>,
+    // {%- endif %}
+}
 
 /// Сохранённые объекты и то, что колбэки стека передали узлу на запись.
 ///
@@ -297,7 +293,7 @@ struct CanOpen<'a, C, S> {
     /// Номер клиента узла OTA — транспорта.
     ota_client: &'a mut ClientId,
     /// Вход `ASK` узла OTA: команды без ожидания исхода.
-    ota_ask: supervisor::Asker<'a, Request, Reply, ()>,
+    ota_ask: crate::ota::Asker<'a, ()>,
     // {%- endif %}
 }
 
@@ -312,7 +308,7 @@ impl<'a, C, S> CanOpen<'a, C, S> {
         serial: &'a mut u32,
         // {%- if ota == "true" %}
         ota_client: &'a mut ClientId,
-        ota_ask: supervisor::Asker<'a, Request, Reply, ()>,
+        ota_ask: crate::ota::Asker<'a, ()>,
         // {%- endif %}
     ) -> Self {
         Self {
@@ -410,7 +406,7 @@ where
         clippy::needless_pass_by_value,
         reason = "событие `listen` автомат отдаёт действию по значению"
     )]
-    fn answered(&mut self, reply: supervisor::AskReply<(), Reply>) {
+    fn answered(&mut self, reply: crate::ota::AskReply<()>) {
         let reply = reply.outcome.unwrap_or_else(|_dropped| {
             warn!("canopen: узел OTA не ответил");
             Err(crate::ota::commands::Rejection::Device)
@@ -520,6 +516,17 @@ where
     F: NorFlash,
     SettingsError<F::Error>: FormatOrDebug,
 {
+    let CanOpenCtx {
+        bus,
+        mut node_id,
+        mut dictionary,
+        settings,
+        mut serial,
+        // {%- if ota == "true" %}
+        mut ota_client,
+        ota_ask,
+        // {%- endif %}
+    } = ctx;
     let persisted = RefCell::new(Persisted::new());
     let mut store_objects = |reader: &mut dyn Read<Error = Infallible>, size: usize| {
         persisted.borrow_mut().store(reader, size);
@@ -530,7 +537,7 @@ where
     let mut reset_app = |od: &[ODEntry<'_>]| persisted.borrow().restore(od, false);
     let mut reset_comms = |od: &[ODEntry<'_>]| persisted.borrow().restore(od, true);
     let mut node = None;
-    let mut callbacks = ctx.settings.is_some().then(|| Callbacks {
+    let mut callbacks = settings.is_some().then(|| Callbacks {
         store_objects: Some(&mut store_objects),
         store_node_config: Some(&mut store_node_config),
         reset_app: Some(&mut reset_app),
@@ -538,14 +545,14 @@ where
         ..Callbacks::default()
     });
     let mut canopen = CanOpen::new(
-        ctx.bus,
-        ctx.node_id,
-        ctx.dictionary,
-        ctx.settings,
-        ctx.serial,
+        bus,
+        &mut node_id,
+        &mut dictionary,
+        settings,
+        &mut serial,
         // {%- if ota == "true" %}
-        ctx.ota_client,
-        ctx.ota_ask,
+        &mut ota_client,
+        ota_ask,
         // {%- endif %}
     );
     let mut running = canopen.begin(&persisted, &mut callbacks, &mut node).await;
@@ -904,7 +911,7 @@ mod tests {
     use embedded_can::{Frame, Id, StandardId};
     use ports::{CanBus, LinkError};
 
-    use super::{NODE_ID_KEY, task};
+    use super::{CanOpenCtx, NODE_ID_KEY, task};
     use crate::settings::Settings;
 
     /// Адрес узла в тестах: SDO-запросы — на `0x605`, ответы — с `0x585`.
@@ -1055,23 +1062,21 @@ mod tests {
         // Почтовый ящик — `static`: очередь передачи после прошлого прогона к
         // этому не относится.
         while canopen::NODE_MBOX.next_transmit_message().is_some() {}
-        let mut dictionary = super::dictionary();
-        let mut node_id = NODE;
-        let mut serial = SERIAL;
+        let dictionary = super::dictionary();
         // {%- if ota == "true" %}
-        let mut ota_client = crate::ota::ClientId(0);
+        let services = crate::ota::tests::Services::new();
         // {%- endif %}
-        let stand = supervisor::stand!(CANOPEN_FRAG<Bus, Settings<Flash>>);
-        let ctx = stand.ctx(
+        let ctx = CanOpenCtx {
             bus,
-            &mut node_id,
-            &mut dictionary,
+            node_id: NODE,
+            dictionary,
             settings,
-            &mut serial,
+            serial: SERIAL,
             // {%- if ota == "true" %}
-            &mut ota_client,
+            ota_client: crate::ota::ClientId(0),
+            ota_ask: services.asker(),
             // {%- endif %}
-        );
+        };
         let mut task = pin!(task(ctx));
         let mut cx = Context::from_waker(Waker::noop());
         assert!(task.as_mut().poll(&mut cx).is_pending(), "ждёт кадр");
@@ -1095,21 +1100,19 @@ mod tests {
         ]);
         let incoming = Rc::clone(&bus.incoming);
         {
-            let mut dictionary = super::dictionary();
-            let (mut node_id, mut settings): (u8, Store) = (NODE, None);
-            let mut serial = SERIAL;
-            let mut ota_client = crate::ota::ClientId(0);
-            let stand = supervisor::stand!(CANOPEN_FRAG<Bus, Settings<Flash>>);
-            let mut ota_node =
-                crate::ota::tests::serving(stand.ota_ask.server().expect("сервер ASK свободен"));
-            let ctx = stand.ctx(
-                &mut bus,
-                &mut node_id,
-                &mut dictionary,
-                &mut settings,
-                &mut serial,
-                &mut ota_client,
-            );
+            let dictionary = super::dictionary();
+            let mut settings: Store = None;
+            let services = crate::ota::tests::Services::new();
+            let mut ota_node = crate::ota::tests::serving(services.ask_server());
+            let ctx = CanOpenCtx {
+                bus: &mut bus,
+                node_id: NODE,
+                dictionary,
+                settings: &mut settings,
+                serial: SERIAL,
+                ota_client: crate::ota::ClientId(0),
+                ota_ask: services.asker(),
+            };
             let mut node = pin!(task(ctx));
             let mut cx = Context::from_waker(Waker::noop());
             let mut poll_node = || {

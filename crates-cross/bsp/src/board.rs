@@ -70,7 +70,7 @@ pub struct Board<C: ports::Cpu> {
     /// Шина CAN `{{ f[2] }}`{% if f[3] == "canopen" %} под узлом `CANOPEN_{{ f[4] | upcase }}`{% endif %} — драйвер `cpu::can::{{ f[4] }}::Can`, пока проект не
     /// подставит контроллер своей платы (`crates-cross/cpu/src/can.rs`).
 {%- if f[3] == "canopen" %}
-    /// Уезжает в узел `CANOPEN_{{ f[4] | upcase }}`: в граф (`fragments:` в `crates-cross/app/src/graph.rs`).
+    /// Уезжает в узел `CANOPEN_{{ f[4] | upcase }}`: в граф (`instance!` в `crates-cross/app/src/graph.rs`).
 {%- else %}
     /// Протокола у транспорта нет: поле ждёт ваш узел.
 {%- endif %}

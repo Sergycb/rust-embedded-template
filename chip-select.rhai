@@ -703,9 +703,11 @@ fn is_dual_core(suffix) {
 // и без `rev` первый же слом API в main rust-lib ронял бы свежую генерацию
 // (так было с supervisor 0.4: слова DSL ушли под фичи). Новую ревизию шаблон
 // берёт сознательно, вместе с правками под неё; форку — `--define rust_lib_rev=…`.
-// Умолчание равно `rev` в корневом Cargo.toml — сверяет тест
+// Пин — тег, а не SHA: так велит CHANGELOG самой библиотеки («потребители
+// пинятся на перечисленные здесь теги»), и по `rev` видно, какая версия
+// приехала в проект. Умолчание равно `rev` в корневом Cargo.toml — сверяет тест
 // `rust_lib_rev_default_matches_the_root_manifest` (chip-data-gen/tests/cascade.rs).
-let rust_lib_rev = if variable::is_set("rust_lib_rev") { variable::get("rust_lib_rev") } else { "6887070c427ed74044c6b0478d71f4e30e4a1ed0" };
+let rust_lib_rev = if variable::is_set("rust_lib_rev") { variable::get("rust_lib_rev") } else { "v0.6.1" };
 if rust_lib_rev == "" || rust_lib_rev.contains(" ") {
     throw "rust_lib_rev: пустая или с пробелом ревизия rust-lib";
 }

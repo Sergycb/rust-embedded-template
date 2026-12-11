@@ -5,7 +5,7 @@
 //! [`handle`], поэтому карте проекта нужен `Default` — или проект заменяет
 //! эту одну строку своим конструктором. И `Send`: мьютекс лежит в обычном
 //! `static` (`OnceLock`), а тот требует `Sync`, — карта с `Rc`, `&RefCell` или
-//! ручками к `local`-слотам других узлов сюда не встанет.
+//! ручками к статикам других узлов сюда не встанет.
 
 use embassy_sync::once_lock::OnceLock;
 
@@ -14,7 +14,7 @@ use embassy_sync::once_lock::OnceLock;
 /// и ставит её сюда.
 pub type Map = domain::modbus::EmptyRegisters;
 
-/// Ручка карты, общей у всех узлов Modbus. Псевдоним: тип слота узла и
+/// Ручка карты, общей у всех узлов Modbus. Псевдоним: тип статика узла и
 /// аргумента задачи должен быть конкретным.
 pub type Handle = domain::modbus::SharedRegisters<Map>;
 

@@ -5257,6 +5257,12 @@ fn pinned_versions_agree() {
     // Версии общих крейтов записаны в двух манифестах: в корневом — для
     // host-тестов, в `crates-cross` — для прошивки. Разъедутся — Cargo возьмёт
     // две несовместимые копии, и типы на границе `ports` перестанут сходиться.
+    //
+    // `embassy-sync` — исключение, и оно проверяется отдельно ниже: в
+    // `crates-cross` версия 0.8 не отставание, а требование
+    // `embassy-embedded-hal` 0.6 и `embassy-boot` 0.7 (`BlockingPartition`
+    // объявляет `embassy-sync = "0.8.0"`), а корневой workspace и `domain`
+    // идут за `supervisor` 0.6 на 0.9.
     let dep_version = |path: &str, name: &str| -> String {
         let text = read(path);
         let line = text
@@ -5277,7 +5283,6 @@ fn pinned_versions_agree() {
     for name in [
         "embassy-time",
         "embassy-executor",
-        "embassy-sync",
         "embedded-storage",
         "embedded-io-async",
     ] {
@@ -5288,4 +5293,18 @@ fn pinned_versions_agree() {
             "{name}: версии в корневом и crates-cross/Cargo.toml расходятся"
         );
     }
+
+    // `embassy-sync` расходятся намеренно, и разъехаться обратно тоже нельзя:
+    // 0.8 в `crates-cross` держат `embassy-embedded-hal` и `embassy-boot`
+    // (`RawMutex` — их трейт), 0.9 в корне — `supervisor` и `sync-request`.
+    assert_eq!(
+        dep_version("Cargo.toml", "embassy-sync"),
+        "0.9.0",
+        "корневой workspace идёт за supervisor: embassy-sync 0.9"
+    );
+    assert_eq!(
+        dep_version("crates-cross/Cargo.toml", "embassy-sync"),
+        "0.8.0",
+        "crates-cross идёт за embassy-embedded-hal: embassy-sync 0.8"
+    );
 }

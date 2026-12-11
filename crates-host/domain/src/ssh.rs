@@ -53,7 +53,12 @@ use embedded_storage_async::nor_flash::NorFlash;
 use sunset_async::sunset::SignKey;
 use sunset_async::sunset::ed25519_dalek::SigningKey;
 
-use crate::console::Access;
+use crate::console::{Access, PasswordHash};
+use crate::device::{AppInfo, DeviceInfo};
+use crate::net::Stack;
+// {%- if ota == "true" %}
+use crate::ota::Client;
+// {%- endif %}
 use crate::ssh::session::Connection;
 
 pub use crate::console::{Command, Confirm, USER};
@@ -62,60 +67,50 @@ pub use host_key::{HOST_KEY_ID, Stored};
 // {%- endif %}
 pub use session::{PORT, SSH_BUFFER, TCP_BUFFER};
 
-// Узел объявлен рядом со своей задачей.
+// Узел объявлен в графе.
 // {%- if ssh_host_key == "config" %}
 // `<K>` — ключ хоста в хранилище над носителем платы (`Stored<…>`), которого
-// `domain` не видит. `local` у ключа и у стека — оба вправе быть `!Send`.
+// `domain` не видит.
 // {%- else %}
-// `local` у стека — он вправе быть `!Send`.
+// Ключ хоста — вшитый из файла, ссылкой на `'static`-буфер.
 // {%- endif %}
-// Буферы (~7 KiB) — слоты `= static`: через стек они не идут. Без
-// `watchdog:`: сервер ждёт клиента, которого может не быть всю жизнь платы.
-supervisor::supervisor_fragment! {
-    // {%- if ssh_host_key == "config" %}
-    name: SSH_FRAG<K>;
-    // {%- else %}
-    //{{newline}}    name: SSH_FRAG;
+// Буферы (~7 KiB) — `StaticCell` в блоке `instance!` графа: через стек они не
+// идут. Без `watchdog:` — сервер ждёт клиента, которого может не быть всю жизнь
+// платы.
+#[expect(
+    missing_debug_implementations,
+    reason = "объекты платы в контексте (`Stack`, `Tcp`, `Updater`, шина, поток) не реализуют Debug"
+)]
+pub struct SshCtx<K = &'static [u8; 32]> {
+    /// Сетевой стек, на котором узел открывает свой сокет.
+    pub stack: Stack<'static>,
+    /// Сведения об устройстве для `info`.
+    pub info: DeviceInfo,
+    /// Сведения о приложении для `info`.
+    pub app: AppInfo,
+    /// Хэш пароля пользователя.
+    pub login: PasswordHash,
+    /// Ключ хоста.
+    pub host_key: K,
+    // {%- if ota == "true" %}
+    /// Клиент входа `CMD` узла OTA — для `reboot`.
+    pub ota: Client,
     // {%- endif %}
-    boot: inputs: struct $crate::ssh::SshWiring;
-
-    node resources: [
-            /// Сетевой стек, на котором узел открывает свой сокет.
-            STACK: local $crate::net::Stack<'static> = inputs.stack,
-            /// Сведения об устройстве для `info`.
-            INFO: $crate::device::DeviceInfo = inputs.info,
-            /// Сведения о приложении для `info`.
-            APP: $crate::device::AppInfo = inputs.app,
-            /// Хэш пароля пользователя.
-            LOGIN: $crate::console::PasswordHash = inputs.login,
-            /// Ключ хоста.
-            // {%- if ssh_host_key == "config" %}
-            HOST_KEY: local K = inputs.host_key,
-            // {%- else %}
-            //{{newline}}            HOST_KEY: &'static [u8; 32] = inputs.host_key,
-            // {%- endif %}
-            // {%- if ota == "true" %}
-            /// Клиент входа `CMD` узла OTA — для `reboot`.
-            OTA: $crate::ota::Client = inputs.ota,
-            // {%- endif %}
-            /// Приём сокета.
-            TCP_RX: &'static mut [u8; $crate::ssh::TCP_BUFFER] = static,
-            /// Передача сокета.
-            TCP_TX: &'static mut [u8; $crate::ssh::TCP_BUFFER] = static,
-            /// Пакеты SSH от клиента.
-            SSH_RX: &'static mut [u8; $crate::ssh::SSH_BUFFER] = static,
-            /// Пакеты SSH клиенту.
-            SSH_TX: &'static mut [u8; $crate::ssh::SSH_BUFFER] = static
-        ],
-        ctx: $crate::ssh::SshCtx,
-        task: $crate::ssh::task;
+    /// Приём сокета.
+    pub tcp_rx: &'static mut [u8; TCP_BUFFER],
+    /// Передача сокета.
+    pub tcp_tx: &'static mut [u8; TCP_BUFFER],
+    /// Пакеты SSH от клиента.
+    pub ssh_rx: &'static mut [u8; SSH_BUFFER],
+    /// Пакеты SSH клиенту.
+    pub ssh_tx: &'static mut [u8; SSH_BUFFER],
 }
 
 /// Узел `SSH`: обслуживает соединение за соединением, пока жива прошивка;
 /// не возвращается.
 // {%- if ssh_host_key == "config" %}
-pub async fn task<F: NorFlash>(ctx: SshCtx<'_, Stored<F>>) {
-    // {%- else %}{{newline}}pub async fn task(ctx: SshCtx<'_>) {
+pub async fn task<F: NorFlash>(mut ctx: SshCtx<Stored<F>>) {
+    // {%- else %}{{newline}}pub async fn task(ctx: SshCtx) {
     // {%- endif %}
     info!("ssh: узел запущен");
     // Ключ хоста и доступ — подготовка на весь срок работы: от сессии к
@@ -123,13 +118,13 @@ pub async fn task<F: NorFlash>(ctx: SshCtx<'_, Stored<F>>) {
     // {%- if ssh_host_key == "config" %}
     let seed = ctx.host_key.seed().await;
     // {%- else %}
-    //{{newline}}    let seed = **ctx.host_key;
+    //{{newline}}    let seed = *ctx.host_key;
     // {%- endif %}
     let key = SignKey::Ed25519(SigningKey::from_bytes(&seed));
-    let access = Access::new(*ctx.login);
+    let access = Access::new(ctx.login);
     let mut connection = Connection::new(
-        *ctx.stack, ctx.info, ctx.app,  // {%- if ota == "true" %}
-        *ctx.ota, // {%- endif %}
+        ctx.stack, &ctx.info, &ctx.app, // {%- if ota == "true" %}
+        ctx.ota,  // {%- endif %}
         ctx.tcp_rx, ctx.tcp_tx, ctx.ssh_rx, ctx.ssh_tx,
     );
     // Принимает соединение, ведёт его до конца, ждёт следующее — бесконечно.

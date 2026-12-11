@@ -15,11 +15,11 @@
 //! | `cmd/reboot/result` | плата → брокер | исход команды |
 // {%- endif %}
 //!
-//! Здесь — фрагмент узла, его цикл и задача; имена тем и разбор команд —
+//! Здесь — контекст узла, его цикл и задача; имена тем и разбор команд —
 //! `topics`, адрес брокера, TCP-клиент с паузами между попытками и одна
 //! сессия с брокером над готовым потоком байтов — `connection`
 //! ([`Tcp`](crate::mqtt::Tcp)), тексты телеметрии — `telemetry`. Вход узла
-//! (`MqttWiring`) выводит фрагмент.
+//! (`MqttCtx`) собирает граф.
 
 /// Соединение с брокером: адрес, TCP-клиент и сессия `minimq`.
 mod connection;
@@ -33,55 +33,59 @@ use core::net::SocketAddrV4;
 use defmt_or_log::{info, warn};
 use embassy_time::Duration;
 
+use crate::device::{AppInfo, DeviceInfo};
+use crate::net::Stack;
+// {%- if ota == "true" %}
+use crate::ota::Client;
+// {%- endif %}
+
 pub use self::connection::{AUTH_MAX, Broker, CONNECT_TIMEOUT, Error, RX_BUFFER, TX_BUFFER, Tcp};
 use self::connection::{Env, serve};
 pub use self::telemetry::{TELEMETRY_INTERVAL, write_telemetry};
 pub use self::topics::{Command, PREFIX_MAX, Topics, parse_command};
 
-// Узел объявлен рядом со своей задачей. Адрес брокера — во входе,
-// соединение — `Tcp` над сокетом стека (его слот `LINK` собирает
-// compose-site из стека и буферов TCP от `app`); `local` у него и у стека —
-// оба вправе быть `!Send`.
-// Буферы `minimq` — слоты `= static`: через стек они не идут. Без
-// `watchdog:`: брокера может не быть всю жизнь платы.
-supervisor::supervisor_fragment! {
-    name: MQTT_FRAG;
-    boot: inputs: struct $crate::mqtt::MqttWiring;
-
-    node resources: [
-            /// Сетевой стек — ради адреса платы и MAC в `info`.
-            STACK: local $crate::net::Stack<'static> = inputs.stack,
-            /// Сведения об устройстве для `info`.
-            INFO: $crate::device::DeviceInfo = inputs.info,
-            /// Сведения о приложении для `info`.
-            APP: $crate::device::AppInfo = inputs.app,
-            /// Префикс тем, не длиннее `PREFIX_MAX`.
-            PREFIX: &'static str = inputs.prefix,
-            /// Адрес брокера.
-            BROKER: $crate::mqtt::Broker = inputs.broker,
-            /// Соединение с брокером на стеке платы.
-            LINK: local $crate::mqtt::Tcp = inputs.link,
-            // {%- if ota == "true" %}
-            /// Клиент входа `CMD` узла OTA — для `cmd/reboot`.
-            OTA: $crate::ota::Client = inputs.ota,
-            // {%- endif %}
-            /// Входящие пакеты `minimq`.
-            MQTT_RX: &'static mut [u8; $crate::mqtt::RX_BUFFER] = static,
-            /// Исходящие пакеты `minimq`.
-            MQTT_TX: &'static mut [u8; $crate::mqtt::TX_BUFFER] = static
-        ],
-        ctx: $crate::mqtt::MqttCtx,
-        task: $crate::mqtt::task;
-}
-
+/// Контекст узла `MQTT`: стек, соединение, адрес брокера и буферы сессии.
+///
+/// Соединение — `Tcp` над сокетом стека (его собирает граф из стека и буферов
+/// TCP); вправе быть `!Send`, и задаче это не помеха.
+///
+/// Буферы `minimq` — `StaticCell` в блоке `instance!`: через стек они не идут.
+/// Без `watchdog:` — брокера может не быть всю жизнь платы.
 /// Как часто узел напоминает, что адреса в сети всё ещё нет.
 const CONFIG_WAIT: Duration = Duration::from_secs(5);
+
+#[expect(
+    missing_debug_implementations,
+    reason = "объекты платы в контексте (`Stack`, `Tcp`, `Updater`, шина, поток) не реализуют Debug"
+)]
+pub struct MqttCtx {
+    /// Сетевой стек — ради адреса платы и MAC в `info`.
+    pub stack: Stack<'static>,
+    /// Сведения об устройстве для `info`.
+    pub info: DeviceInfo,
+    /// Сведения о приложении для `info`.
+    pub app: AppInfo,
+    /// Префикс тем, не длиннее `PREFIX_MAX`.
+    pub prefix: &'static str,
+    /// Адрес брокера.
+    pub broker: Broker,
+    /// Соединение с брокером на стеке платы.
+    pub link: Tcp,
+    // {%- if ota == "true" %}
+    /// Клиент входа `CMD` узла OTA — для `cmd/reboot`.
+    pub ota: Client,
+    // {%- endif %}
+    /// Входящие пакеты `minimq`.
+    pub mqtt_rx: &'static mut [u8; RX_BUFFER],
+    /// Исходящие пакеты `minimq`.
+    pub mqtt_tx: &'static mut [u8; TX_BUFFER],
+}
 
 /// Узел `MQTT`: подключается к брокеру, ведёт сессию, после её конца
 /// подключается снова — пока жива прошивка; не возвращается.
 ///
-/// У узла нет выхода: узел не падает (у него нет `restart:`).
-pub async fn task(ctx: MqttCtx<'_>) {
+/// У узла нет выхода: узел не падает, а перезапуска у него нет вовсе.
+pub async fn task(mut ctx: MqttCtx) {
     info!("mqtt: узел запущен");
     // Первое подключение — после того, как стек получил адрес
     // (статический или от DHCP). Ждём с напоминанием: без DHCP адрес может
@@ -99,7 +103,7 @@ pub async fn task(ctx: MqttCtx<'_>) {
     loop {
         // Адрес брокера и одна попытка подключиться к нему; паузу перед ней
         // выдерживает клиент (`Tcp::dial`).
-        let endpoint = *ctx.broker;
+        let endpoint = ctx.broker;
         match ctx
             .link
             .dial(SocketAddrV4::new(endpoint.addr.into(), endpoint.port))
@@ -110,17 +114,17 @@ pub async fn task(ctx: MqttCtx<'_>) {
                 let embassy_net::HardwareAddress::Ethernet(mac) = ctx.stack.hardware_address();
                 let mut env = Env {
                     topics: &topics,
-                    info: ctx.info,
-                    app: ctx.app,
+                    info: &ctx.info,
+                    app: &ctx.app,
                     mac: mac.0,
                     ip: ctx.stack.config_v4().map(|config| config.address.address()),
                     rx: &mut ctx.mqtt_rx[..],
                     tx: &mut ctx.mqtt_tx[..],
                     // {%- if ota == "true" %}
-                    ota: ctx.ota,
+                    ota: &ctx.ota,
                     // {%- endif %}
                 };
-                serve(&mut *ctx.link, &endpoint, &mut env).await;
+                serve(&mut ctx.link, &endpoint, &mut env).await;
                 // Чем бы сессия ни кончилась (строку лога пишет `serve`),
                 // трубка кладётся, и узел подключается снова.
                 ctx.link.hang_up();
@@ -161,8 +165,8 @@ pub(crate) mod tests {
 
     use super::connection::{Ended, Env, serve};
     use super::{
-        Broker, CONNECT_TIMEOUT, Command, PREFIX_MAX, RX_BUFFER, TELEMETRY_INTERVAL, TX_BUFFER,
-        Tcp, Topics, parse_command, task, write_telemetry,
+        Broker, CONNECT_TIMEOUT, Command, MqttCtx, PREFIX_MAX, RX_BUFFER, TELEMETRY_INTERVAL,
+        TX_BUFFER, Tcp, Topics, parse_command, task, write_telemetry,
     };
     use crate::device::{AppInfo, DeviceInfo, UID_BYTES};
     // {%- if ota == "true" %}
@@ -691,35 +695,30 @@ pub(crate) mod tests {
 
     /// Задача узла над клиентом брокера на стеке `stack`, остальное — на
     /// всё время теста.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "`ctx()` стенда берёт по аргументу на ресурс узла"
-    )]
     fn node(stack: Stack<'static>) -> Pin<Box<dyn Future<Output = ()>>> {
-        let stand = leak(supervisor::stand!(super::MQTT_FRAG));
-        Box::pin(task(stand.ctx(
-            leak(stack),
-            leak(DeviceInfo {
+        Box::pin(task(MqttCtx {
+            stack,
+            info: DeviceInfo {
                 chip: "stm32f407ve",
                 uid: UID,
                 flash_size: 512 * 1024,
                 sys_hz: None,
-            }),
-            leak(AppInfo {
+            },
+            app: AppInfo {
                 version: "1.2.3",
                 commit: "abcdef12",
                 reset: "pin",
                 last_panic: None,
-            }),
-            leak("devices"),
-            leak(ENDPOINT),
-            leak(Tcp::new(stack, leak([0; 1024]), leak([0; 1024]))),
+            },
+            prefix: "devices",
+            broker: ENDPOINT,
+            link: Tcp::new(stack, leak([0; 1024]), leak([0; 1024])),
             // {%- if ota == "true" %}
-            leak(crate::ota::tests::live().0),
+            ota: crate::ota::tests::live().0,
             // {%- endif %}
-            leak([0; RX_BUFFER]),
-            leak([0; TX_BUFFER]),
-        )))
+            mqtt_rx: leak([0; RX_BUFFER]),
+            mqtt_tx: leak([0; TX_BUFFER]),
+        }))
     }
 
     /// Гоняет оба стека и узел на «устройстве», пока брокер ведёт сценарий

@@ -111,24 +111,26 @@ thiserror    = { version = "2.0.21", default-features = false }
 # dev-зависимости path-зависимости cargo не собирает.
 tokio        = { version = "1.54.1", default-features = false, features = ["rt", "macros"] }
 # Задачи графа живут в `domain` (`domain::heartbeat`), а граф, который их спавнит, —
-# в `crates-cross/app`. Контекст, который фрагмент эмитит в `domain` (`ctx:`),
+# в `crates-cross/app`. Контекст узла, который `domain` объявляет сам (`*Ctx`),
 # снимает с задачи знание о графе, но не о типах, которыми граф с ней
-# разговаривает: `Heartbeat` и хэндлы каналов приходят отсюда.
-# Фичи здесь не объявлены: слова DSL фрагментов включает
-# `crates-host/domain/Cargo.toml`, `metadata-name` и слова графа —
-# `crates-cross/Cargo.toml`; в прошивке они складываются.
+# разговаривает: `Heartbeat`, `Readiness` и хэндлы каналов приходят отсюда, а
+# `RpcService`/`AskService` и их хэндлы — из `sync-request`.
+# Фичи здесь не объявлены: атрибуты `instance!` и `metadata-name` включает
+# `crates-cross/Cargo.toml` — граф их и пишет; в прошивке фичи складываются.
 # {%- comment %}
 # В репозитории шаблона — настоящий адрес, иначе workspace не собрать; в
 # проекте строки ниже нет, рабочую даёт `#{{newline}}…` с `rust_lib` из хука
 # (MAINTAINING.md, «Значение в корневом workspace»).
-supervisor   = { git = "https://github.com/Sergycb/rust-lib.git", rev = "6887070c427ed74044c6b0478d71f4e30e4a1ed0" }
+supervisor   = { git = "https://github.com/Sergycb/rust-lib.git", rev = "v0.6.1" }
+sync-request = { git = "https://github.com/Sergycb/rust-lib.git", rev = "v0.6.1" }
 # {%- endcomment %}
 #{{newline}}supervisor   = { git = "{{rust_lib}}.git", rev = "{{rust_lib_rev}}" }
+#{{newline}}sync-request = { git = "{{rust_lib}}.git", rev = "{{rust_lib_rev}}" }
 # Время в проекте одно — `embassy_time::Duration`: тем же типом граф задаёт
 # свои таймауты, а `core::time::Duration` стоил бы вызова `__aeabi_uldivmod`
 # на каждой конверсии. Версия та же, что в `crates-cross/Cargo.toml`, — иначе
 # в прошивке оказалось бы две несовместимые копии крейта.
-embassy-time = { version = "0.5.1" }
+embassy-time = { version = "0.5.2" }
 # Тип счётчика тиков сна в `domain::cpu_load::SleepTicks`. Не
 # `core::sync::atomic::AtomicU64`: на Cortex-M0/M0+ его нет вовсе. Про то, чем
 # там эмулируется CAS, — `docs/development.md` и
@@ -151,10 +153,12 @@ embassy-boot           = { version = "0.7.0" }
 # Тесты `flash-page`: `BlockingAsync` и `BlockingPartition`.
 embassy-embedded-hal   = { version = "0.6.0" }
 # {%- endif %}
-# Мьютекс карты регистров `domain::modbus` и замок разделов в тестах
-# `flash-page`. Версия та же и у `supervisor` — иначе в прошивке оказалось бы
-# две несовместимые копии крейта.
-embassy-sync           = { version = "0.8.0" }
+# Примитивы узлов `domain` (каналы, `Watch`, мьютекс карты Modbus) и мьютекс
+# служб `sync-request`. Версия та же, что у `supervisor`, — иначе в прошивке
+# оказалось бы две несовместимые копии крейта. Замок разделов флеша
+# (`flash-page`, `crates-cross`) остаётся на 0.8: его держит
+# `embassy-embedded-hal`.
+embassy-sync           = { version = "0.9.0" }
 # {%- if ota == "true" or settings_port == "true" or flash_page == "true" %}
 embedded-storage       = { version = "0.3.2" }
 embedded-storage-async = { version = "0.4.2" }

@@ -17,7 +17,7 @@
 //! берёт у своих узлов клиентами их входов{% if ota == "true" %}, как перезагрузку — у OTA{% endif %}.
 //!
 //! Каждый запрос несёт `Authorization: Bearer <токен>`; токен задаёт прошивка
-//! (`HttpWiring::token`, файл `rest-token.txt` в корне проекта). Без него или
+//! (поле `token` контекста, файл `rest-token.txt` в корне проекта). Без него или
 //! с чужим — `401`. Токен идёт открытым текстом, как и всё по HTTP: от
 //! случайного доступа он защищает, от того, кто слушает сеть, — нет.
 
@@ -26,6 +26,12 @@ mod auth;
 
 use api::{Api, router};
 use defmt_or_log::info;
+
+use crate::device::{AppInfo, DeviceInfo};
+use crate::net::Stack;
+// {%- if ota == "true" %}
+use crate::ota::Client;
+// {%- endif %}
 
 /// Порт HTTP.
 pub const PORT: u16 = 80;
@@ -40,43 +46,38 @@ pub const TCP_TX: usize = 1536;
 /// целиком, тело читается потоком.
 pub const HTTP_BUFFER: usize = 2048;
 
-// Узел объявлен рядом со своей задачей — как остальные.
-// Пул: граф ставит
-// фрагмент `as HTTP[N]`, у каждой копии свои буферы и сокет, вход — свой
-// `HttpWiring` (`[_; N]` на compose-site).
-// Буферы (5 KiB на копию) — слоты
-// `= static`: статик живёт в `.bss`, и через стек они не проходят.
-// `local` у стека — `embassy_net::Stack` не `Send`. Без `watchdog:`: сервер
-// ждёт клиента, которого может не быть всю жизнь платы, — отмечаться ему
-// нечем, как узлу `NET`.
-supervisor::supervisor_fragment! {
-    name: HTTP_FRAG;
-    boot: inputs: struct $crate::http::HttpWiring;
-
-    node resources: [
-            /// Сетевой стек, на котором узел открывает свой сокет.
-            STACK: local $crate::net::Stack<'static> = inputs.stack,
-            /// Сведения об устройстве для `/api/info`.
-            INFO: $crate::device::DeviceInfo = inputs.info,
-            /// Сведения о приложении для `/api/info`.
-            APP: $crate::device::AppInfo = inputs.app,
-            /// Токен `Authorization: Bearer`.
-            TOKEN: &'static str = inputs.token,
-            // {%- if ota == "true" %}
-            /// Клиент входа `CMD` узла OTA — для `/api/reboot`.
-            OTA: $crate::ota::Client = inputs.ota,
-            // {%- endif %}
-            /// Приём сокета.
-            RX: &'static mut [u8; $crate::http::TCP_RX] = static,
-            /// Передача сокета.
-            TX: &'static mut [u8; $crate::http::TCP_TX] = static,
-            /// Разбор запроса.
-            HTTP: &'static mut [u8; $crate::http::HTTP_BUFFER] = static
-        ],
-        ctx: $crate::http::HttpCtx,
-        task: $crate::http::task;
+// Узел объявлен в графе, по узлу на копию пула: у каждой свои буферы и сокет,
+// номер копии приходит в контексте.
+// Буферы (5 KiB на копию) — `StaticCell` в блоке `instance!`: статик живёт в
+// `.bss`, и через стек они не проходят. Без `watchdog:` — сервер ждёт клиента,
+// которого может не быть всю жизнь платы, — отмечаться ему нечем, как узлу
+// `NET`.
+#[expect(
+    missing_debug_implementations,
+    reason = "объекты платы в контексте (`Stack`, `Tcp`, `Updater`, шина, поток) не реализуют Debug"
+)]
+pub struct HttpCtx {
+    /// Номер копии в пуле: `picoserve` раздаёт по нему соединения.
+    pub index: usize,
+    /// Сетевой стек, на котором узел открывает свой сокет.
+    pub stack: Stack<'static>,
+    /// Сведения об устройстве для `/api/info`.
+    pub info: DeviceInfo,
+    /// Сведения о приложении для `/api/info`.
+    pub app: AppInfo,
+    /// Токен `Authorization: Bearer`.
+    pub token: &'static str,
+    // {%- if ota == "true" %}
+    /// Клиент входа `CMD` узла OTA — для `/api/reboot`.
+    pub ota: Client,
+    // {%- endif %}
+    /// Приём сокета.
+    pub rx: &'static mut [u8; TCP_RX],
+    /// Передача сокета.
+    pub tx: &'static mut [u8; TCP_TX],
+    /// Разбор запроса.
+    pub http: &'static mut [u8; HTTP_BUFFER],
 }
-
 /// Узел `HTTP`: обслуживает соединение за соединением, пока жива прошивка;
 /// не возвращается.
 ///
@@ -87,18 +88,18 @@ supervisor::supervisor_fragment! {
     clippy::semicolon_if_nothing_returned,
     reason = "`into_never()` возвращает `!`: хвостовая позиция — способ отдать его как `()`"
 )]
-pub async fn task(ctx: HttpCtx<'_>) {
+pub async fn task(ctx: HttpCtx) {
     // Соединение держится между запросами: клиентов столько же, сколько
     // узлов, и один не займёт сервер навсегда — простой закрывает таймаут.
     static CONFIG: picoserve::Config = picoserve::Config::const_default().keep_connection_alive();
     info!("http: узел запущен, номер в пуле {}", ctx.index);
     let api = Api {
-        info: *ctx.info,
-        app: *ctx.app,
-        stack: *ctx.stack,
+        info: ctx.info,
+        app: ctx.app,
+        stack: ctx.stack,
         token: ctx.token,
         // {%- if ota == "true" %}
-        ota: *ctx.ota,
+        ota: ctx.ota,
         // {%- endif %}
     };
     let app = router().with_state(api);

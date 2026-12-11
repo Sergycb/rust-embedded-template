@@ -3,7 +3,7 @@
 //!
 //! **Точки входа.** [`run`](crate::cpu_load::run) — ручной цикл исполнителя из `main`; [`SleepTicks`](crate::cpu_load::SleepTicks),
 //! [`sleep_ticks`](crate::cpu_load::sleep_ticks) и [`record_sleep_ticks`](crate::cpu_load::record_sleep_ticks) — счётчик сна; `load::CpuLoad` —
-//! арифметика замера; `CPU_LOAD_FRAG` и [`task`](crate::cpu_load::task) публикуют процент.
+//! арифметика замера; [`CpuLoadCtx`](crate::cpu_load::CpuLoadCtx) и [`task`](crate::cpu_load::task) публикуют процент.
 //!
 //! **Инварианты.** `main` держит ручной цикл, а не `#[embassy_executor::main]`:
 //! у макроса `WFE` спрятан внутри `Executor::run`, счётчик сна перестаёт расти, и
@@ -26,69 +26,48 @@ mod sampling;
 pub use sampling::SleepTicks;
 pub use sampling::{WATCHDOG, record_sleep_ticks, run, sleep_ticks};
 
+use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
+use embassy_sync::watch;
 use embassy_time::Timer;
+use supervisor::Heartbeat;
 
 use load::CpuLoad;
 use sampling::{SAMPLE_INTERVAL, snapshot};
 
-// Вход узла — `IdleMeter`: структуру эмитит сам фрагмент (`boot: …
-// struct`). Собирает её compose-site из того, что знает
-// приложение (счётчик лежит здесь же, в `domain::cpu_load`).
-//
-// Тип объявлен здесь, а не назван графом, по правилу фрагментов
-// `supervisor`: подсистема говорит, что ей нужно, приложение это
-// конструирует — зависимость направлена от приложения к подсистеме и никогда
-// наоборот.
-//
-// Узел объявлен здесь же, где лежит его задача, — как `HEARTBEAT_FRAG` в
-// `domain::heartbeat`; compose-site (`crates-cross/app/src/graph.rs`) только
-// перечисляет фрагмент, называет узел (`as CPU_LOAD`) и кормит его входом.
-//
-// `ctx:` — по той же причине, что в `domain::heartbeat`: контекст [`CpuLoadCtx`]
-// эмитит фрагмент здесь, в `domain`, а не compose-site, и автомат стоит на нём
-// рядом с узлом. Поле слота в нём — `&mut &'static SleepTicks`, поле
-// публикации — `watch::Sender` из `sync-unsized`.
-//
-// `boot: inputs:` — собственная привязка фрагмента: compose-site пишет
-// `fragments: [::domain::CPU_LOAD_FRAG as CPU_LOAD = ::domain::cpu_load::IdleMeter { sleep_ticks: … }]`,
-// а `spawn_all` связывает её первой строкой пролога, и инициализатор слота ниже
-// читает её поле. Так фрагмент не видит `Board` вовсе — только то, что ему
-// дали, и счётчик не может «забыться» при заполнении: без него узел не
-// собрался бы.
-//
-// `SLEEP_TICKS` — ресурсный слот, а не `shared:`, потому что значение пришло
-// извне и принадлежит не узлу, а циклу исполнителя: слот отдаёт его на время
-// прогона и забирает назад, `shared` просто делил бы ссылку. `&'static` в
-// типе слота — ровно то, что нужно, чтобы ссылка пережила создание
-// статика.
-//
-// `PERCENT: u8; 1` — количество подписчиков задано явно, потому что в свежем
-// проекте их ноль, а без числа макрос такое объявление не принимает. Один
-// слот — это не «один подписчик», а «место для одного»: кто первым позовёт
-// `cpu_load_percent_receiver()` в `graph.rs`, тот и займёт его.
-//
-// `watchdog:` — с отметкой после измерения, поэтому узел наблюдаем (`observe`):
-// замерзающее измерение тише ненаблюдаемого, но не безопаснее, а сброса
-// жалко. Без `observe` просрочка ушла бы в аппаратный сброс здоровой платы.
-supervisor::supervisor_fragment! {
-    name: CPU_LOAD_FRAG;
-    boot: inputs: struct $crate::cpu_load::IdleMeter;
-
-    node resources: [
-            /// Счётчик тиков сна, который ведёт цикл исполнителя.
-            SLEEP_TICKS: &'static $crate::cpu_load::SleepTicks = inputs.sleep_ticks
-        ],
-        publish: [PERCENT: u8; 1],
-        watchdog: $crate::cpu_load::WATCHDOG observe,
-        ctx: $crate::cpu_load::CpuLoadCtx,
-        task: $crate::cpu_load::task;
+/// Контекст узла `CPU_LOAD` — то, что граф даёт задаче.
+///
+/// Тип объявлен здесь, а не в графе: подсистема говорит, что ей нужно,
+/// приложение это конструирует — зависимость направлена от приложения к
+/// подсистеме и никогда наоборот. Счётчик сна лежит здесь же
+/// ([`sleep_ticks`]), отметку у сторожа даёт атрибут `watchdog:` графа, а
+/// `Watch` с процентом объявлен `static` в блоке `instance!` — оттуда и
+/// отправитель.
+///
+/// Одно место `Watch` — это не «один подписчик», а «место для одного»: кто
+/// первым возьмёт `CPU_LOAD::PERCENT.receiver()` в `graph.rs`, тот его и
+/// займёт.
+#[expect(
+    missing_debug_implementations,
+    reason = "объекты платы в контексте (`Stack`, `Tcp`, `Updater`, шина, поток) не реализуют Debug"
+)]
+pub struct CpuLoadCtx {
+    /// Счётчик тиков сна, который ведёт цикл исполнителя.
+    pub sleep_ticks: &'static SleepTicks,
+    /// Отметка у сторожа — после пробуждения и до измерения.
+    ///
+    /// Узел наблюдаем (`observe`): замерзающее измерение тише
+    /// ненаблюдаемого, но не безопаснее, а сброса жалко. Без `observe`
+    /// просрочка ушла бы в аппаратный сброс здоровой платы.
+    pub heartbeat: Heartbeat,
+    /// Последнее измеренное значение — для подписчика.
+    pub percent: watch::Sender<'static, CriticalSectionRawMutex, u8, 1>,
 }
 
 /// Узел `CPU_LOAD` графа: раз в `SAMPLE_INTERVAL` публикует занятость
 /// процессора в процентах.
 ///
 /// `ctx.percent` — отправитель, который граф создал из
-/// `publish: [PERCENT: u8; 1]` во фрагменте выше. `Watch` хранит последнее
+/// `static PERCENT` в блоке `instance!` графа. `Watch` хранит последнее
 /// значение, так что подписчик получит и пропущенные интервалы, лишь показав
 /// последний из них: счётчик знает «сколько сейчас», а не «сколько было когда».
 ///
@@ -102,7 +81,7 @@ supervisor::supervisor_fragment! {
 ///
 /// У узла нет выхода: узел не падает (docs/architecture.md, «Узлы не падают»),
 /// и `task` не возвращается.
-pub async fn task(ctx: CpuLoadCtx<'_>) {
+pub async fn task(ctx: CpuLoadCtx) {
     let mut load = CpuLoad::new();
     loop {
         // `Timer::after` считает интервал от завершения прошлого замера:

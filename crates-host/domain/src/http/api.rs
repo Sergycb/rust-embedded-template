@@ -158,16 +158,16 @@ mod tests {
     use embassy_net::tcp::TcpSocket;
     use embassy_time::{Duration, MockDriver};
     // {%- if ota == "true" %}
+    use crate::ota::Server;
     use crate::ota::commands::{Progress, Rejection};
     use crate::ota::{Command, Reply};
-    use supervisor::Server;
     // {%- endif %}
 
     use super::{Api, router};
     use crate::device::{AppInfo, DeviceInfo, UID_BYTES};
     use crate::http::{HTTP_BUFFER, PORT, TCP_RX, TCP_TX};
     // {%- if ota == "true" %}
-    use crate::ota::{Client, Request};
+    use crate::ota::Client;
     // {%- endif %}
 
     /// Отложенное подтверждение `smoltcp` по умолчанию.
@@ -325,7 +325,7 @@ mod tests {
 
     // {%- if ota == "true" %}
     /// Узел OTA, который на любую команду отвечает «сбрасываюсь».
-    async fn agree(cmd: &mut Server<'static, Request, Reply>) -> Infallible {
+    async fn agree(cmd: &mut Server<'static>) -> Infallible {
         loop {
             let (_, served) = cmd.serve().await;
             served.respond(Ok(Progress::Rebooting));

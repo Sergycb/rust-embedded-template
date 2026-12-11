@@ -7,8 +7,8 @@
 //!
 //! Образ приходит не по своему каналу: узел протокола переводит свои сообщения в
 //! [`Command`](crate::ota::commands::Command) и отдаёт их узлу через один из двух
-//! входов: `CMD` (`request:` фрагмента — клиент ждёт исхода в вызове) или `ASK`
-//! (`serves:` — клиент отправляет команду, не дожидаясь, и забирает исход из
+//! входов: `CMD` (`RpcService` — клиент ждёт исхода в вызове) или `ASK`
+//! (`AskService` — клиент отправляет команду, не дожидаясь, и забирает исход из
 //! `reply()`, обслуживая тем временем свой канал). Для узла входы одинаковы:
 //! команды обоих идут в один цикл. На каждую команду узел отвечает
 //! [`Reply`](crate::ota::commands::Reply) — её исходом, и протокол передаёт его хосту
@@ -16,7 +16,7 @@
 //! нужно. Узел про протокол не знает, протокол — про флеш.
 //!
 //! Задача — цикл с typestate-состояниями на контексте `OtaCtx`, который
-//! эмитит фрагмент `OTA_FRAG`: каждое состояние — тип (`Idle`, `Receiving`,
+//! собирает граф: каждое состояние — тип (`Idle`, `Receiving`,
 //! `Ready`), переход из него — только через его методы, а разводка
 //! (состояние × команда) — в `State::on_command`:
 //!
@@ -39,7 +39,7 @@
 //! Образ всегда подписан: `Start` без подписи отвергается до стирания, а
 //! `Finish` применяет образ [`apply`](crate::ota::apply)
 //! — с проверкой версии против версии этой прошивки, которую узел получает во
-//! входе (`OtaWiring::running_version`, `crates-cross/app/src/graph.rs`).
+//! входе (поле `running_version` контекста, `crates-cross/app/src/graph.rs`).
 //! Подробности — `docs/hardware.md`.
 
 /// Команды узлу и исходы на них: куски образа, подпись, коды для хоста — см.
@@ -66,8 +66,8 @@ mod storage;
 /// перед обменом разделов — см. модуль.
 mod transfer;
 
-// Типы входа `CMD` — в корне `domain::ota`: их полным путём называют фрагмент
-// и compose-site (`app`).
+// Типы входа `CMD` — в корне `domain::ota`: их полным путём называет граф
+// (`crates-cross/app/src/graph.rs`).
 pub use commands::{Command, Reply};
 
 // Подмодули — по теме; их типы видны как `domain::ota::…`.
@@ -79,27 +79,47 @@ pub use transfer::{
 };
 
 use embassy_futures::select::{Either, select};
+use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
 use embedded_storage_async::nor_flash::NorFlash;
 use ports::{Partitions, Reboot};
-use supervisor::{Asked, Requester, Served};
+use supervisor::Readiness;
 
 use crate::ota::transfer::Ota;
 use crate::tick::deadline;
 
 /// Ёмкость входов `CMD` и `ASK`, байт: запрос (кусок
 /// [`CHUNK_BYTES`](crate::ota::commands::CHUNK_BYTES) со смещением и длиной,
-/// тег варианта, номер клиента) и ответ. Одно число на граф (`request:` и
-/// `serves:` в `OTA_FRAG`). Во фрагменте оно записано литералом — макрос не
-/// принимает путь, — так что меняется в трёх местах.
+/// тег варианта, номер клиента) и ответ. Одно число на граф: им параметризованы
+/// `static`-службы `CMD`/`ASK` (`RpcService`/`AskService` в `graph.rs`).
 pub const CMD_BYTES: usize = 144;
 
 const _: () = assert!(
     size_of::<Request>() <= CMD_BYTES && size_of::<Reply>() <= CMD_BYTES,
     "команда OTA не помещается во вход CMD: поднимите CMD_BYTES"
 );
-// Литерал `144` во фрагменте (`request:`/`serves:`) — макрос не принимает
-// путь: смена одного без другого разошлась бы молча.
-const _: () = assert!(CMD_BYTES == 144);
+
+/// Мьютекс служб `CMD`/`ASK`.
+///
+/// Службы объявлены `static` в графе, а `static` требует `Sync`:
+/// `CriticalSectionRawMutex` — единственный мьютекс `embassy-sync` 0.9, годный
+/// в `static` (прежний `ThreadModeRawMutex` убран). Критическая секция
+/// берётся на один захват внутри службы, а не на всё стирание сектора.
+pub type Mutex = CriticalSectionRawMutex;
+
+/// Клиентская ручка входа `CMD`: запрос с ответом.
+pub type Requester = sync_request::Requester<'static, Mutex, Request, Reply>;
+/// Вход `CMD` на стороне узла.
+pub type Server<'a> = sync_request::Server<'a, Mutex, Request, Reply>;
+/// Вход `ASK` на стороне узла.
+pub type AskServer<'a> = sync_request::ask::AskServer<'a, Mutex, Request, Reply>;
+/// Взятая с входа `ASK` команда — та же обязанность ответить, что у `CMD`.
+pub type Asked<'a> = sync_request::ask::Asked<'a, Mutex, Request, Reply>;
+/// Спрашивающая сторона входа `ASK` — ребро узла-клиента.
+pub type Asker<'a, Tag> = sync_request::ask::Asker<'a, Mutex, Request, Reply, Tag>;
+/// Взятая с входа `CMD` команда: ответить — обязанность сервера.
+pub type Served<'a> = sync_request::ServedRequest<'a, Mutex, Request, Reply>;
+/// Исход команды, отправленной без ожидания: ответ или отказ.
+pub type AskReply<Tag> = sync_request::ask::Reply<Tag, Reply>;
 
 /// Номер клиента входа `CMD` — транспорта, с которого пришла команда.
 ///
@@ -129,14 +149,14 @@ pub struct Request {
 /// клиента подставляется сам.
 #[derive(Debug, Clone, Copy)]
 pub struct Client {
-    requester: Requester<'static, Request, Reply>,
+    requester: Requester,
     id: ClientId,
 }
 
 impl Client {
     /// Клиент `id` над `requester` входа `CMD`.
     #[must_use]
-    pub const fn new(requester: Requester<'static, Request, Reply>, id: ClientId) -> Self {
+    pub const fn new(requester: Requester, id: ClientId) -> Self {
         Self { requester, id }
     }
 
@@ -180,9 +200,9 @@ impl core::error::Error for NodeLost {}
 #[derive(Debug)]
 pub(super) enum Answer<'a> {
     /// Команда с входа `CMD`.
-    Call(Served<'a, Request, Reply>),
+    Call(Served<'a>),
     /// Команда с входа `ASK`.
-    Ask(Asked<'a, Request, Reply>),
+    Ask(Asked<'a>),
 }
 
 impl Answer<'_> {
@@ -195,8 +215,46 @@ impl Answer<'_> {
     }
 }
 
-/// Мест ожидания входа `CMD` на `clients` его клиентов — параметр `PARKED`
-/// фрагмента `OTA_FRAG`; число клиентов знает только compose-site.
+/// Контекст узла `OTA`: адаптер обновления, порт перезагрузки, свойства
+/// образа и оба входа команд.
+///
+/// Собирает его граф (`crates-cross/app/src/graph.rs`): он же объявляет
+/// `static` служб `CMD`/`ASK` и берёт оттуда `Server`/`AskServer`. Типы
+/// `F`/`R` — адаптер обновления над разделами платы
+/// (`Updater<app::storage::Ota>`) и порт перезагрузки: их `domain` не видит.
+#[expect(
+    missing_debug_implementations,
+    reason = "объекты платы в контексте (`Stack`, `Tcp`, `Updater`, шина, поток) не реализуют Debug"
+)]
+pub struct OtaCtx<'a, F, R> {
+    /// Адаптер обновления поверх разделов флеша (`Updater`).
+    ///
+    /// Ссылкой, а не значением: `Updater` держит разделы, которые граф
+    /// кладёт в `StaticCell`, и тест после прогона узла смотрит в тот же
+    /// флеш.
+    pub flash: &'a mut F,
+    /// Перезагрузка МК (`Reboot`) — для команды `Reboot`.
+    pub reboot: R,
+    /// Версия этой прошивки (свойства образа приложения): образ не новее
+    /// неё отвергается на `Finish` — защита от отката.
+    pub running_version: u32,
+    /// Подтверждён ли образ в этом запуске; начальное — от приложения:
+    /// константа `IMAGE` в запуске бинарника (у тестового образа она своя).
+    pub confirmed: bool,
+    /// Вход `CMD`: запрос с ответом, а не очередь — протокол отвечает хосту
+    /// исходом именно своей команды.
+    pub cmd: Server<'a>,
+    /// Вход `ASK`: тот же запрос для клиента, которому нельзя ждать исхода в
+    /// вызове (узел протокола, обслуживающий свой канал).
+    pub ask: AskServer<'a>,
+    /// Готовность узла: образ подтверждён (или попытка была) — стирания
+    /// `STATE` при старте в этом запуске уже не будет (см. `begin`). Этого
+    /// ждёт узел `USB`, если он есть.
+    pub ready: Readiness,
+}
+
+/// Мест ожидания входа `CMD` на `clients` его клиентов — аргумент
+/// `RpcService` службы `CMD` в графе; число клиентов знает только compose-site.
 ///
 /// Клиенты — заранее известный набор, по одному на транспорт: один держит
 /// вызов, ждут остальные, так что мест на одно меньше клиентов — тогда
@@ -217,75 +275,6 @@ pub const fn cmd_parked(clients: usize) -> usize {
     if clients > 2 { clients - 1 } else { 1 }
 }
 
-// Узел объявлен рядом со своей задачей, как `HEARTBEAT_FRAG` в
-// `domain::heartbeat`; compose-site (`crates-cross/app/src/graph.rs`) только
-// перечисляет фрагмент, называет узел (`as OTA`) и кормит его входом.
-// Слова DSL и зачем они здесь:
-//
-// - `boot: inputs: …` — собственная привязка фрагмента.
-//   Compose-site пишет
-//   `fragments: [::domain::OTA_FRAG<…> as OTA = ::domain::ota::OtaWiring { … }]`,
-//   `spawn_all` связывает её первой строкой пролога, инициализаторы слотов
-//   ниже читают её поля.
-// - `CONFIRMED` — подтверждён ли образ в этом запуске (см. `begin`). Начальное
-//   значение — из свойств образа бинарника (константа `IMAGE` типа
-//   `domain::ota::Image` в `crates-cross/app/src/main.rs`{% if test_image == "true" %} и
-//   `src/bin/test-ota.rs`{% endif %}): у рабочего `false`{% if test_image == "true" %}; у тестового
-//   `test-ota` (`cargo xtask test host-target`) — `true`, он
-//   себя не подтверждает, и следующий сброс его откатывает{% endif %}.
-// - `request: [CMD: …]` — запрос с ответом (`sync-request`), а не очередь:
-//   протокол отвечает хосту исходом именно своей команды.
-//   Клиент — `Client`: requester из аксессора графа `ota_cmd_requester()` и
-//   номер транспорта, который раздаёт compose-site.
-// - `serves: [ASK: …]` — тот же вход для клиента, которому нельзя ждать
-//   исхода в вызове (узел протокола, обслуживающий свой канал): он объявляет
-//   ребро `asks: [OTA.ASK: …; квота tag …]`, шлёт команду не дожидаясь и
-//   забирает исход из `reply()`. Очередь — сумма квот рёбер (считает
-//   `supervisor`); без спрашивающих она пустая, и `ASK` молчит.
-// - Ёмкость `CMD` и `ASK` — `CMD_BYTES`, литералом: макрос другого не
-//   принимает. Менять все места вместе.
-// - `PARKED` — мест ожидания у `CMD` (`parked`): клиентов входа знает не
-//   фрагмент, а compose-site — `cmd_parked` от их числа из генерации. Без
-//   этого мест было бы `sync_request::PARKED_CALLERS`, и ждущие сверх него
-//   будили бы друг друга по кругу.
-// - `<F, R>` — адаптер обновления над разделами платы
-//   (`Updater<app::storage::Ota>`) и порт перезагрузки: их типов `domain` не
-//   видит.
-// - `local` на `FLASH` — `Updater` над разделами `!Send` (держит
-//   `&'static Mutex<NoopRawMutex, …>`), а обычный слот — `static`, которому
-//   нужен `Send`. `LocalResourceSlot` снимает требование, взамен обязывая
-//   держать значение на исполнителе, который спавнит задачи (то же
-//   допущение, что `NoopRawMutex` у `Lock`). Цена на compose-site —
-//   фича `supervisor/local-resources` и `unsafe`-блок на каждый
-//   `local`-`static`.
-//   Подробнее — `crates-cross/app/src/graph.rs`.
-// - Без `watchdog:` намеренно — см. `task`.
-// - `ready` — образ подтверждён (или попытка была): стирания `STATE` при
-//   старте в этом запуске уже не будет (см. `begin`){% if has_usb == "true" %}; ждёт этого узел `USB`{% endif %}.
-supervisor::supervisor_fragment! {
-    name: OTA_FRAG<F, R, const PARKED: usize>;
-    boot: inputs: struct $crate::ota::OtaWiring;
-
-    node resources: [
-            /// Адаптер обновления поверх разделов флеша (`Updater`).
-            FLASH: local F = inputs.flash,
-            /// Перезагрузка МК (`Reboot`) — для команды `Reboot`.
-            REBOOT: R = inputs.reboot,
-            /// Версия этой прошивки (свойства образа приложения): образ не новее
-            /// неё отвергается на `Finish` — защита от отката.
-            RUNNING_VERSION: u32 = inputs.running_version,
-            /// Подтверждён ли образ в этом запуске; начальное — от приложения
-            /// (свойства образа бинарника, см. выше).
-            CONFIRMED: bool = inputs.confirmed
-        ],
-        // Литерал, а не `CMD_BYTES`: макрос принимает здесь только число. Равен ему.
-        request: [CMD: $crate::ota::Request -> $crate::ota::Reply; 144 parked PARKED],
-        serves: [ASK: $crate::ota::Request -> $crate::ota::Reply; 144],
-        ready,
-        ctx: $crate::ota::OtaCtx,
-        task: $crate::ota::task;
-}
-
 /// Узел `OTA`: отвечает на команды приёма образа, пока жив граф.
 ///
 /// Не выходит никогда: каждая команда получает ответ — исход или код
@@ -295,9 +284,8 @@ supervisor::supervisor_fragment! {
 /// [`heartbeat::task`](crate::heartbeat::task): отметка ставится после
 /// реального прогресса, а команды может не быть всю жизнь платы. Аппаратный
 /// сторож кормит тикер графа, а не какой-то узел.
-pub async fn task<D, S, R, const PARKED: usize>(
-    ctx: OtaCtx<'_, Updater<Partitions<D, S>>, R, PARKED>,
-) where
+pub async fn task<D, S, R>(ctx: OtaCtx<'_, Updater<Partitions<D, S>>, R>)
+where
     D: NorFlash,
     S: NorFlash,
     R: Reboot,
@@ -615,13 +603,16 @@ pub(crate) mod tests {
     //! `serving`).
 
     use core::pin::{Pin, pin};
+    use core::sync::atomic::{AtomicBool, Ordering};
     use core::task::{Context, Poll, Waker};
 
     use embassy_time::{Duration, MockDriver};
     use ports::Reboot;
+    use sync_request::RpcService;
+    use sync_request::ask::{AskService, Edge, TagStore};
 
     use crate::ota::commands::{Chunk, Progress, Rejection};
-    use crate::ota::{Command, Reply};
+    use crate::ota::{CMD_BYTES, Command, Mutex, Reply, cmd_parked};
 
     // {%- if has_modbus == "true" or has_protobuf == "true" or has_cli == "true" or net_services contains "mqtt" or net_services contains "rest" or net_services contains "ssh" %}
     use super::Client;
@@ -662,6 +653,71 @@ pub(crate) mod tests {
         Skip(Duration),
     }
 
+    /// Службы `CMD`/`ASK` теста — те же типы, что `static` в графе, но в куче:
+    /// клиенту и серверу нужен `'static`, а тест живёт один процесс.
+    ///
+    /// `static` графа задаёт `RpcService<…, CMD_BYTES, cmd_parked(N)>` и
+    /// `AskService<…, Q, E, CMD_BYTES>`; здесь клиентов двое (ребро `ASK` одно),
+    /// поэтому мест ожидания одно — `cmd_parked(2)`.
+    pub(crate) struct Services {
+        cmd: &'static RpcService<Mutex, Request, Reply, { CMD_BYTES }, { cmd_parked(2) }>,
+        ask: &'static AskService<Mutex, Request, Reply, 1, 1, { CMD_BYTES }>,
+        edges: &'static [Edge<'static, Mutex, Request, Reply>],
+        tags: &'static TagStore<Mutex, (), 1>,
+    }
+
+    impl Services {
+        pub(crate) fn new() -> Self {
+            let cmd = Box::leak(Box::new(RpcService::new()));
+            let ask = Box::leak(Box::new(AskService::new()));
+            Self {
+                cmd,
+                ask,
+                edges: Box::leak(Box::new([ask.edge(0, 0, 1)])),
+                tags: Box::leak(Box::new(TagStore::new())),
+            }
+        }
+
+        // {%- if has_modbus == "true" or has_protobuf == "true" or has_cli == "true" or net_services contains "mqtt" or net_services contains "rest" or net_services contains "ssh" %}
+        /// Клиент входа `CMD` — номер транспорта 0.
+        pub(crate) fn client(&self) -> Client {
+            Client::new(self.cmd.requester(), ClientId(0))
+        }
+        // {%- endif %}
+
+        /// Спрашивающая сторона входа `ASK`: одно ребро с квотой 1.
+        pub(crate) fn asker(&self) -> crate::ota::Asker<'static, ()> {
+            crate::ota::Asker::new(self.edges, self.tags)
+        }
+        // {%- if has_canopen == "true" %}
+
+        /// Сервер входа `ASK` — для узла, который отвечает на команды.
+        pub(crate) fn ask_server(&self) -> crate::ota::AskServer<'static> {
+            self.ask.server().expect("сервер ASK свободен")
+        }
+        // {%- endif %}
+
+        /// Контекст узла — то, что в графе собирает `instance!`.
+        fn ctx<'a>(
+            &self,
+            flash: &'a mut FakeFlash,
+            reboot: FakeReboot,
+            running_version: u32,
+            confirmed: bool,
+            ready: supervisor::Readiness,
+        ) -> super::OtaCtx<'a, FakeFlash, FakeReboot> {
+            super::OtaCtx {
+                flash,
+                reboot,
+                running_version,
+                confirmed,
+                cmd: self.cmd.server().expect("сервер CMD свободен"),
+                ask: self.ask.server().expect("сервер ASK свободен"),
+                ready,
+            }
+        }
+    }
+
     // {%- if has_modbus == "true" or has_protobuf == "true" or net_services contains "mqtt" %}
     /// Узел OTA, который тест крутит сам: `poll` по очереди с запросом.
     pub(crate) type Node = Pin<Box<dyn Future<Output = ()>>>;
@@ -683,22 +739,18 @@ pub(crate) mod tests {
     /// сессии MQTT (`mqtt::serve`)
     // {%- endif %}
     /// — стенд,
-    /// флеш и слоты живут до конца процесса, как в прошивке: клиент —
-    /// `'static`, как у `ota_cmd_requester()`.
+    /// флеш и службы живут до конца процесса, как `static` в прошивке: клиент —
+    /// `'static`.
     pub(crate) fn live() -> (Client, Node) {
-        let stand = Box::leak(Box::new(
-            supervisor::stand!(OTA_FRAG<FakeFlash, FakeReboot, 1>; QUEUE_ASK = 1),
-        ));
-        let node = task(stand.ctx(
+        let services = Services::new();
+        let node = task(services.ctx(
             Box::leak(Box::new(flash(128))),
-            Box::leak(Box::new(FakeReboot)),
-            Box::leak(Box::new(RUNNING_VERSION)),
-            Box::leak(Box::new(false)),
+            FakeReboot,
+            RUNNING_VERSION,
+            false,
+            supervisor::Readiness::new(|| {}),
         ));
-        (
-            Client::new(stand.cmd.requester(), ClientId(0)),
-            Box::pin(node),
-        )
+        (services.client(), Box::pin(node))
     }
     // {%- endif %}
 
@@ -706,36 +758,31 @@ pub(crate) mod tests {
     /// Вход `CMD` узла OTA без самого узла и его клиент — для тестов
     /// протоколов (`http`, `ssh`, `modbus`) и консоли: на команду отвечает тест, и исходом,
     /// которого узел не даёт, и молчанием (сервер берёт запрос и бросает его).
-    pub(crate) fn cmd() -> (Client, supervisor::Server<'static, Request, Reply>) {
-        let stand = Box::leak(Box::new(
-            supervisor::stand!(OTA_FRAG<FakeFlash, FakeReboot, 1>; QUEUE_ASK = 1),
-        ));
+    pub(crate) fn cmd() -> (Client, crate::ota::Server<'static>) {
+        let services = Services::new();
         (
-            Client::new(stand.cmd.requester(), ClientId(0)),
-            stand.cmd.server().expect("сервер CMD стенда свободен"),
+            services.client(),
+            services.cmd.server().expect("сервер CMD свободен"),
         )
     }
     // {%- endif %}
 
     // {%- if has_canopen == "true" %}
     /// Узел OTA на фейке флеша, чей вход `ASK` — `ask`: сервер ребра из стенда
-    /// узла-клиента (`stand.ota_ask` у фрагмента с `asks: [OTA.ASK ..]`).
+    /// узла-клиента (`Asker` узла CANopen).
     pub(crate) fn serving<'a>(
-        ask: supervisor::AskServer<'a, Request, Reply>,
+        ask: crate::ota::AskServer<'a>,
     ) -> Pin<Box<dyn Future<Output = ()> + 'a>> {
-        let stand = Box::leak(Box::new(
-            supervisor::stand!(OTA_FRAG<FakeFlash, FakeReboot, 1>; QUEUE_ASK = 1),
-        ));
-        Box::pin(task(super::OtaCtx::<'_, _, _, 1> {
-            flash: Box::leak(Box::new(flash(128))),
-            reboot: Box::leak(Box::new(FakeReboot)),
-            running_version: Box::leak(Box::new(RUNNING_VERSION)),
-            confirmed: Box::leak(Box::new(false)),
-            cmd: stand.cmd.server().expect("сервер CMD стенда свободен"),
-            ask,
-            ready: supervisor::Readiness::new(|| {}),
-            index: 0,
-        }))
+        let services = Services::new();
+        let mut ctx = services.ctx(
+            Box::leak(Box::new(flash(128))),
+            FakeReboot,
+            RUNNING_VERSION,
+            false,
+            supervisor::Readiness::new(|| {}),
+        );
+        ctx.ask = ask;
+        Box::pin(task(ctx))
     }
     // {%- endif %}
 
@@ -787,15 +834,20 @@ pub(crate) mod tests {
     }
 
     /// Гоняет узел по сценарию и возвращает ответы на команды по порядку.
-    /// `confirmed` — слот снаружи: образ, который себя не подтверждает,
-    /// приходит с `true`, а сценарий видит, чем узел его оставил.
-    fn run_on(flash: &mut FakeFlash, confirmed: &mut bool, steps: Vec<Step>) -> Vec<Reply> {
+    /// `confirmed` — свойства образа: образ, который себя не подтверждает,
+    /// приходит с `true`.
+    fn run_on(flash: &mut FakeFlash, confirmed: bool, steps: Vec<Step>) -> Vec<Reply> {
         MockDriver::get().reset();
-        let stand = supervisor::stand!(OTA_FRAG<FakeFlash, FakeReboot, 1>; QUEUE_ASK = 1);
-        let (mut reboot, mut version) = (FakeReboot, RUNNING_VERSION);
-        let requester = stand.cmd.requester();
-        let mut asker = stand.ask();
-        let mut node = pin!(task(stand.ctx(flash, &mut reboot, &mut version, confirmed)));
+        let services = Services::new();
+        let requester = services.cmd.requester();
+        let mut asker = services.asker();
+        let mut node = pin!(task(services.ctx(
+            flash,
+            FakeReboot,
+            RUNNING_VERSION,
+            confirmed,
+            supervisor::Readiness::new(|| {}),
+        )));
         assert!(poll(node.as_mut()).is_pending(), "узел ждёт команду");
 
         let mut replies = Vec::new();
@@ -825,7 +877,7 @@ pub(crate) mod tests {
     }
 
     fn run(flash: &mut FakeFlash, steps: Vec<Step>) -> Vec<Reply> {
-        run_on(flash, &mut false, steps)
+        run_on(flash, false, steps)
     }
 
     /// `Start` с подписью — как его шлёт любой хост.
@@ -934,45 +986,59 @@ pub(crate) mod tests {
     /// Готовность — только когда подтверждение закончилось: узлу, который её
     /// ждёт, нельзя стартовать, пока подтверждение стирает `STATE`.
     #[test]
+    #[expect(
+        clippy::items_after_statements,
+        reason = "признак готовности — `static` в теле теста: `Readiness` берёт функцию без захватов"
+    )]
     fn is_ready_only_after_the_confirmation() {
         MockDriver::get().reset();
         let mut flash = flash(128);
         flash.confirm_takes(Duration::from_millis(1000));
-        // Свой `stand!` на тест: готовность — `static` на месте вызова.
-        let stand = supervisor::stand!(OTA_FRAG<FakeFlash, FakeReboot, 1>; QUEUE_ASK = 1);
-        let (mut reboot, mut version, mut confirmed) = (FakeReboot, RUNNING_VERSION, false);
-        let mut node = pin!(task(stand.ctx(
+        static READY_DELAYED: AtomicBool = AtomicBool::new(false);
+        let ready = supervisor::Readiness::new(|| READY_DELAYED.store(true, Ordering::Relaxed));
+        let services = Services::new();
+        let mut node = pin!(task(services.ctx(
             &mut flash,
-            &mut reboot,
-            &mut version,
-            &mut confirmed
+            FakeReboot,
+            RUNNING_VERSION,
+            false,
+            ready,
         )));
 
         assert!(poll(node.as_mut()).is_pending());
-        assert!(!stand.is_ready(), "подтверждение ещё идёт");
+        assert!(
+            !READY_DELAYED.load(Ordering::Relaxed),
+            "подтверждение ещё идёт"
+        );
 
         MockDriver::get().advance(Duration::from_millis(1000));
         assert!(poll(node.as_mut()).is_pending());
-        assert!(stand.is_ready());
+        assert!(READY_DELAYED.load(Ordering::Relaxed));
     }
 
     /// И после неудачного: иначе отказ флеша навсегда задержал бы узлы,
     /// которые ждут готовности.
     #[test]
+    #[expect(
+        clippy::items_after_statements,
+        reason = "признак готовности — `static` в теле теста: `Readiness` берёт функцию без захватов"
+    )]
     fn is_ready_after_a_failed_confirmation() {
         let mut flash = flash(128);
         flash.refuse_confirm(true);
-        let stand = supervisor::stand!(OTA_FRAG<FakeFlash, FakeReboot, 1>; QUEUE_ASK = 1);
-        let (mut reboot, mut version, mut confirmed) = (FakeReboot, RUNNING_VERSION, false);
-        let mut node = pin!(task(stand.ctx(
+        static READY_REFUSED: AtomicBool = AtomicBool::new(false);
+        let ready = supervisor::Readiness::new(|| READY_REFUSED.store(true, Ordering::Relaxed));
+        let services = Services::new();
+        let mut node = pin!(task(services.ctx(
             &mut flash,
-            &mut reboot,
-            &mut version,
-            &mut confirmed
+            FakeReboot,
+            RUNNING_VERSION,
+            false,
+            ready,
         )));
 
         assert!(poll(node.as_mut()).is_pending());
-        assert!(stand.is_ready());
+        assert!(READY_REFUSED.load(Ordering::Relaxed));
     }
 
     /// Образ с `confirmed = true` во входе себя не подтверждает ни при
@@ -983,10 +1049,9 @@ pub(crate) mod tests {
     // {%- endif %}
     #[test]
     fn an_image_started_confirmed_never_confirms_itself() {
-        let mut confirmed = true;
         let mut flash = flash(128);
 
-        run_on(&mut flash, &mut confirmed, vec![start(1000)]);
+        run_on(&mut flash, true, vec![start(1000)]);
 
         assert_eq!(flash.confirm_attempts(), 0);
     }
@@ -995,23 +1060,18 @@ pub(crate) mod tests {
     /// `Start`, и только на нём: повтор стоит стирания `STATE`.
     #[test]
     fn a_failed_confirmation_is_retried_on_the_next_start() {
-        let mut confirmed = false;
         let mut flash = flash(128);
         flash.refuse_confirm(true);
 
         // Образ длиннее раздела — отвергнут, но подтверждение пробовалось.
-        run_on(
-            &mut flash,
-            &mut confirmed,
-            vec![start(1000), chunk(0, &[0; 8])],
-        );
+        run_on(&mut flash, false, vec![start(1000), chunk(0, &[0; 8])]);
 
         assert_eq!(
             flash.confirm_attempts(),
             2,
             "при старте и на Start, на куске — нет"
         );
-        assert!(!confirmed);
+        assert_eq!(flash.booted(), 0, "подтверждённым себя не пометил");
     }
 
     /// Отказ подтверждения не мешает принять образ.
