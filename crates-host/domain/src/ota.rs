@@ -15,7 +15,7 @@
 //! как есть: ни опрашивать статус, ни угадывать, дошёл ли кусок, хосту не
 //! нужно. Узел про протокол не знает, протокол — про флеш.
 //!
-//! Задача — цикл с typestate-состояниями на контексте `OtaCtx`, который
+//! Задача — цикл с typestate-состояниями на контексте `Ctx`, который
 //! собирает граф: каждое состояние — тип (`Idle`, `Receiving`,
 //! `Ready`), переход из него — только через его методы, а разводка
 //! (состояние × команда) — в `State::on_command`:
@@ -226,7 +226,7 @@ impl Answer<'_> {
     missing_debug_implementations,
     reason = "объекты платы в контексте (`Stack`, `Tcp`, `Updater`, шина, поток) не реализуют Debug"
 )]
-pub struct OtaCtx<'a, F, R> {
+pub struct Ctx<'a, F, R> {
     /// Адаптер обновления поверх разделов флеша (`Updater`).
     ///
     /// Ссылкой, а не значением: `Updater` держит разделы, которые граф
@@ -284,7 +284,7 @@ pub const fn cmd_parked(clients: usize) -> usize {
 /// [`heartbeat::task`](crate::heartbeat::task): отметка ставится после
 /// реального прогресса, а команды может не быть всю жизнь платы. Аппаратный
 /// сторож кормит тикер графа, а не какой-то узел.
-pub async fn task<D, S, R>(ctx: OtaCtx<'_, Updater<Partitions<D, S>>, R>)
+pub async fn task<D, S, R>(ctx: Ctx<'_, Updater<Partitions<D, S>>, R>)
 where
     D: NorFlash,
     S: NorFlash,
@@ -705,8 +705,8 @@ pub(crate) mod tests {
             running_version: u32,
             confirmed: bool,
             ready: supervisor::Readiness,
-        ) -> super::OtaCtx<'a, FakeFlash, FakeReboot> {
-            super::OtaCtx {
+        ) -> super::Ctx<'a, FakeFlash, FakeReboot> {
+            super::Ctx {
                 flash,
                 reboot,
                 running_version,

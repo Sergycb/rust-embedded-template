@@ -31,7 +31,7 @@ use embassy_usb::driver::Driver;
     missing_debug_implementations,
     reason = "объекты платы в контексте (`Stack`, `Tcp`, `Updater`, шина, поток) не реализуют Debug"
 )]
-pub struct UsbCtx<U> {
+pub struct Ctx<U> {
     /// USB-устройство с классами протокола над драйвером платы.
     pub device: U,
 }
@@ -40,7 +40,7 @@ pub struct UsbCtx<U> {
 ///
 /// `UsbDevice::run` не отдаёт управление наружу, поэтому узел — ровно
 /// «сообщить о старте и отвечать хосту»: ни состояний, ни цикла.
-pub async fn task<D: Driver<'static>>(mut ctx: UsbCtx<UsbDevice<'static, D>>) {
+pub async fn task<D: Driver<'static>>(mut ctx: Ctx<UsbDevice<'static, D>>) {
     info!("usb: узел запущен");
     ctx.device.run().await;
 }
@@ -54,7 +54,7 @@ mod tests {
 
     use embassy_usb::{Builder, Config};
 
-    use super::{UsbCtx, task};
+    use super::{Ctx, task};
 
     fn leak<T>(value: T) -> &'static mut T {
         Box::leak(Box::new(value))
@@ -73,7 +73,7 @@ mod tests {
             leak([0; 64]),
         )
         .build();
-        let ctx = UsbCtx { device };
+        let ctx = Ctx { device };
         let mut cx = Context::from_waker(Waker::noop());
         let mut task = pin!(task(ctx));
         assert!(task.as_mut().poll(&mut cx).is_pending());

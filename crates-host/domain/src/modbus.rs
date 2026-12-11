@@ -92,7 +92,7 @@ pub use map::{OTA_BASE, OTA_REGISTERS, OtaRegisters, STATUS_REGISTERS};
     missing_debug_implementations,
     reason = "объекты платы в контексте (`Stack`, `Tcp`, `Updater`, шина, поток) не реализуют Debug"
 )]
-pub struct ModbusCtx<'a, L, R> {
+pub struct Ctx<'a, L, R> {
     /// Кадровый канал — с буфером кадра: не меньше самого длинного
     /// запроса и ответа протокола. Ссылкой: граф кладёт канал в `StaticCell`,
     /// а тест после прогона смотрит в тот же канал.
@@ -112,7 +112,7 @@ pub struct ModbusCtx<'a, L, R> {
 /// Без `watchdog:` намеренно: узел законно
 /// ждёт запрос сколько угодно, и отметка по таймеру сторожила бы
 /// исполнитель, а не работу.
-pub async fn task<L, R>(mut ctx: ModbusCtx<'_, L, R>)
+pub async fn task<L, R>(mut ctx: Ctx<'_, L, R>)
 where
     L: FrameLink,
     L::Error: FormatOrDebug,
@@ -153,7 +153,7 @@ pub(crate) mod fake {
     // {%- endif %}
     use std::collections::VecDeque;
 
-    use super::{ModbusCtx, Slave, task};
+    use super::{Ctx, Slave, task};
     use crate::modbus::{Bits, BitsMut, Registers, Words, WordsMut};
 
     // {%- if modbus_master == "true" %}
@@ -337,7 +337,7 @@ pub(crate) mod fake {
     /// Гоняет узел над `link` и slave'ом `handler` по всем заготовленным кадрам, пока
     /// он не станет ждать следующий.
     pub(crate) fn serve<R: Registers>(link: &mut Link, handler: Slave<R>) {
-        let ctx = ModbusCtx { link, handler };
+        let ctx = Ctx { link, handler };
         let mut task = pin!(task(ctx));
         let mut cx = Context::from_waker(Waker::noop());
         assert!(task.as_mut().poll(&mut cx).is_pending(), "ждёт кадр");

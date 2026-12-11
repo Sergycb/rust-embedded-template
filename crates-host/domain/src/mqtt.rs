@@ -19,7 +19,7 @@
 //! `topics`, адрес брокера, TCP-клиент с паузами между попытками и одна
 //! сессия с брокером над готовым потоком байтов — `connection`
 //! ([`Tcp`](crate::mqtt::Tcp)), тексты телеметрии — `telemetry`. Вход узла
-//! (`MqttCtx`) собирает граф.
+//! (`Ctx`) собирает граф.
 
 /// Соединение с брокером: адрес, TCP-клиент и сессия `minimq`.
 mod connection;
@@ -58,7 +58,7 @@ const CONFIG_WAIT: Duration = Duration::from_secs(5);
     missing_debug_implementations,
     reason = "объекты платы в контексте (`Stack`, `Tcp`, `Updater`, шина, поток) не реализуют Debug"
 )]
-pub struct MqttCtx {
+pub struct Ctx {
     /// Сетевой стек — ради адреса платы и MAC в `info`.
     pub stack: Stack<'static>,
     /// Сведения об устройстве для `info`.
@@ -85,7 +85,7 @@ pub struct MqttCtx {
 /// подключается снова — пока жива прошивка; не возвращается.
 ///
 /// У узла нет выхода: узел не падает, а перезапуска у него нет вовсе.
-pub async fn task(mut ctx: MqttCtx) {
+pub async fn task(mut ctx: Ctx) {
     info!("mqtt: узел запущен");
     // Первое подключение — после того, как стек получил адрес
     // (статический или от DHCP). Ждём с напоминанием: без DHCP адрес может
@@ -165,7 +165,7 @@ pub(crate) mod tests {
 
     use super::connection::{Ended, Env, serve};
     use super::{
-        Broker, CONNECT_TIMEOUT, Command, MqttCtx, PREFIX_MAX, RX_BUFFER, TELEMETRY_INTERVAL,
+        Broker, CONNECT_TIMEOUT, Command, Ctx, PREFIX_MAX, RX_BUFFER, TELEMETRY_INTERVAL,
         TX_BUFFER, Tcp, Topics, parse_command, task, write_telemetry,
     };
     use crate::device::{AppInfo, DeviceInfo, UID_BYTES};
@@ -696,7 +696,7 @@ pub(crate) mod tests {
     /// Задача узла над клиентом брокера на стеке `stack`, остальное — на
     /// всё время теста.
     fn node(stack: Stack<'static>) -> Pin<Box<dyn Future<Output = ()>>> {
-        Box::pin(task(MqttCtx {
+        Box::pin(task(Ctx {
             stack,
             info: DeviceInfo {
                 chip: "stm32f407ve",

@@ -3,7 +3,7 @@
 //!
 //! **Точки входа.** [`run`](crate::cpu_load::run) — ручной цикл исполнителя из `main`; [`SleepTicks`](crate::cpu_load::SleepTicks),
 //! [`sleep_ticks`](crate::cpu_load::sleep_ticks) и [`record_sleep_ticks`](crate::cpu_load::record_sleep_ticks) — счётчик сна; `load::CpuLoad` —
-//! арифметика замера; [`CpuLoadCtx`](crate::cpu_load::CpuLoadCtx) и [`task`](crate::cpu_load::task) публикуют процент.
+//! арифметика замера; [`Ctx`](crate::cpu_load::Ctx) и [`task`](crate::cpu_load::task) публикуют процент.
 //!
 //! **Инварианты.** `main` держит ручной цикл, а не `#[embassy_executor::main]`:
 //! у макроса `WFE` спрятан внутри `Executor::run`, счётчик сна перестаёт расти, и
@@ -50,7 +50,7 @@ use sampling::{SAMPLE_INTERVAL, snapshot};
     missing_debug_implementations,
     reason = "объекты платы в контексте (`Stack`, `Tcp`, `Updater`, шина, поток) не реализуют Debug"
 )]
-pub struct CpuLoadCtx {
+pub struct Ctx {
     /// Счётчик тиков сна, который ведёт цикл исполнителя.
     pub sleep_ticks: &'static SleepTicks,
     /// Отметка у сторожа — после пробуждения и до измерения.
@@ -81,7 +81,7 @@ pub struct CpuLoadCtx {
 ///
 /// У узла нет выхода: узел не падает (docs/architecture.md, «Узлы не падают»),
 /// и `task` не возвращается.
-pub async fn task(ctx: CpuLoadCtx) {
+pub async fn task(ctx: Ctx) {
     let mut load = CpuLoad::new();
     loop {
         // `Timer::after` считает интервал от завершения прошлого замера:

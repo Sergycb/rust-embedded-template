@@ -28,7 +28,7 @@ use embassy_net::driver::Driver;
     missing_debug_implementations,
     reason = "объекты платы в контексте (`Stack`, `Tcp`, `Updater`, шина, поток) не реализуют Debug"
 )]
-pub struct NetCtx<R> {
+pub struct Ctx<R> {
     /// Фоновая работа стека `embassy-net` над устройством платы.
     pub runner: R,
 }
@@ -37,7 +37,7 @@ pub struct NetCtx<R> {
 ///
 /// `Runner::run` не отдаёт управление наружу, поэтому узел — ровно
 /// «сообщить о старте и гнать пакеты»: ни состояний, ни цикла.
-pub async fn task<D: Driver>(mut ctx: NetCtx<Runner<'static, D>>) {
+pub async fn task<D: Driver>(mut ctx: Ctx<Runner<'static, D>>) {
     info!("net: узел запущен");
     ctx.runner.run().await;
 }
@@ -51,7 +51,7 @@ mod tests {
 
     use embassy_net::{Config, StackResources};
 
-    use super::{NetCtx, task};
+    use super::{Ctx, task};
 
     /// Узел гоняет стек и не возвращается: над устройством без линка он
     /// ждёт.
@@ -60,7 +60,7 @@ mod tests {
         let device = adapters_hw::net::stub::Device::new([2, 0, 0, 0, 0, 1]);
         let resources = Box::leak(Box::new(StackResources::<2>::new()));
         let (_stack, runner) = embassy_net::new(device, Config::default(), resources, 1);
-        let ctx = NetCtx { runner };
+        let ctx = Ctx { runner };
         let mut cx = Context::from_waker(Waker::noop());
         let mut task = pin!(task(ctx));
         assert!(task.as_mut().poll(&mut cx).is_pending());

@@ -50,7 +50,7 @@ pub use service::{REQUEST_MAX, RESPONSE_MAX, Service};
     missing_debug_implementations,
     reason = "объекты платы в контексте (`Stack`, `Tcp`, `Updater`, шина, поток) не реализуют Debug"
 )]
-pub struct ProtobufCtx<'a, L> {
+pub struct Ctx<'a, L> {
     /// Кадровый канал. Ссылкой: граф кладёт его в `StaticCell`, а тест после
     /// прогона смотрит в тот же канал.
     pub link: &'a mut L,
@@ -72,7 +72,7 @@ pub struct ProtobufCtx<'a, L> {
 /// Без `watchdog:` намеренно: узел законно
 /// ждёт запрос сколько угодно, и отметка по таймеру сторожила бы
 /// исполнитель, а не работу.
-pub async fn task<L>(mut ctx: ProtobufCtx<'_, L>)
+pub async fn task<L>(mut ctx: Ctx<'_, L>)
 where
     L: FrameDuplex,
     L::Error: FormatOrDebug,
@@ -131,7 +131,7 @@ mod tests {
     use proto::{Get, Request, Request_, Response, Response_, heapless};
 
     use super::service::{APP, INFO};
-    use super::{ProtobufCtx, Service, task};
+    use super::{Ctx, Service, task};
 
     /// Канал: отдаёт заготовленные исходы `recv` — кадр снимается в опросе,
     /// который его возвращает, как требует `FrameDuplex`; кончились — ждёт.
@@ -225,7 +225,7 @@ mod tests {
             // {%- endif %}
         );
         let response: &'static mut [u8] = vec![0; capacity].leak();
-        let mut node = pin!(task(ProtobufCtx {
+        let mut node = pin!(task(Ctx {
             link,
             service,
             response,
@@ -319,7 +319,7 @@ mod tests {
             let (ota, mut ota_node) = crate::ota::tests::live();
             let service = Service::new(INFO, APP, ota);
             let response: &'static mut [u8] = vec![0; 64].leak();
-            let mut node = pin!(task(ProtobufCtx {
+            let mut node = pin!(task(Ctx {
                 link: &mut link,
                 service,
                 response,

@@ -71,7 +71,7 @@ const _: () = assert!(
     missing_debug_implementations,
     reason = "объекты платы в контексте (`Stack`, `Tcp`, `Updater`, шина, поток) не реализуют Debug"
 )]
-pub struct ConsoleCtx<'a, IO> {
+pub struct Ctx<'a, IO> {
     /// Поток консоли: `BufferedUart` или `CdcStream`.
     pub io: &'a mut IO,
     /// Сведения об устройстве: чип, заводской номер.
@@ -109,7 +109,7 @@ const fn placeholder(hash: &[u8; 48]) -> bool {
 ///
 /// Спрашивает пароль, затем ведёт `shell`; после `exit`/Ctrl-D — снова
 /// пароль.
-pub async fn task<IO: Read + Write>(ctx: ConsoleCtx<'_, IO>) {
+pub async fn task<IO: Read + Write>(ctx: Ctx<'_, IO>) {
     info!("console: узел запущен");
     let access = Access::new(ctx.login);
     loop {
@@ -207,9 +207,7 @@ mod tests {
     // {%- endif %}
     // {%- if has_cli == "true" %}
     use super::login::tests::hashed;
-    use super::{
-        Access, ConsoleCtx, PasswordHash, RESTART_PAUSE, WRONG_PASSWORD_PAUSE, sign_in, task,
-    };
+    use super::{Access, Ctx, PasswordHash, RESTART_PAUSE, WRONG_PASSWORD_PAUSE, sign_in, task};
 
     /// Приветствие `shell`: сколько их — столько раз открывался `shell`.
     const BANNER: &str = "console, 'help' for commands";
@@ -663,7 +661,7 @@ mod tests {
         let ota = crate::ota::tests::cmd().0;
         // {%- endif %}
         let mut cx = Context::from_waker(Waker::noop());
-        let mut node = pin!(task(ConsoleCtx {
+        let mut node = pin!(task(Ctx {
             io,
             info,
             app,

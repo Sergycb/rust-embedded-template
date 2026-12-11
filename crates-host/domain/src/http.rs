@@ -56,7 +56,7 @@ pub const HTTP_BUFFER: usize = 2048;
     missing_debug_implementations,
     reason = "объекты платы в контексте (`Stack`, `Tcp`, `Updater`, шина, поток) не реализуют Debug"
 )]
-pub struct HttpCtx {
+pub struct Ctx {
     /// Номер копии в пуле: `picoserve` раздаёт по нему соединения.
     pub index: usize,
     /// Сетевой стек, на котором узел открывает свой сокет.
@@ -88,7 +88,7 @@ pub struct HttpCtx {
     clippy::semicolon_if_nothing_returned,
     reason = "`into_never()` возвращает `!`: хвостовая позиция — способ отдать его как `()`"
 )]
-pub async fn task(ctx: HttpCtx) {
+pub async fn task(ctx: Ctx) {
     // Соединение держится между запросами: клиентов столько же, сколько
     // узлов, и один не займёт сервер навсегда — простой закрывает таймаут.
     static CONFIG: picoserve::Config = picoserve::Config::const_default().keep_connection_alive();

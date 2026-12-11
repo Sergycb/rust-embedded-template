@@ -152,7 +152,7 @@ const _: () = assert!(
     missing_debug_implementations,
     reason = "объекты платы в контексте (`Stack`, `Tcp`, `Updater`, шина, поток) не реализуют Debug"
 )]
-pub struct CanOpenCtx<'a, C, S> {
+pub struct Ctx<'a, C, S> {
     /// Шина CAN платы.
     pub bus: &'a mut C,
     /// Адрес узла на шине, 1..=127.
@@ -509,14 +509,14 @@ where
 ///
 /// Если `node_id` во входе не 1..=127, а сохранённого адреса нет, — ошибка
 /// конфигурации.
-pub async fn task<C, F>(ctx: CanOpenCtx<'_, C, Settings<F>>)
+pub async fn task<C, F>(ctx: Ctx<'_, C, Settings<F>>)
 where
     C: CanBus,
     C::Error: FormatOrDebug,
     F: NorFlash,
     SettingsError<F::Error>: FormatOrDebug,
 {
-    let CanOpenCtx {
+    let Ctx {
         bus,
         mut node_id,
         mut dictionary,
@@ -911,7 +911,7 @@ mod tests {
     use embedded_can::{Frame, Id, StandardId};
     use ports::{CanBus, LinkError};
 
-    use super::{CanOpenCtx, NODE_ID_KEY, task};
+    use super::{Ctx, NODE_ID_KEY, task};
     use crate::settings::Settings;
 
     /// Адрес узла в тестах: SDO-запросы — на `0x605`, ответы — с `0x585`.
@@ -1066,7 +1066,7 @@ mod tests {
         // {%- if ota == "true" %}
         let services = crate::ota::tests::Services::new();
         // {%- endif %}
-        let ctx = CanOpenCtx {
+        let ctx = Ctx {
             bus,
             node_id: NODE,
             dictionary,
@@ -1104,7 +1104,7 @@ mod tests {
             let mut settings: Store = None;
             let services = crate::ota::tests::Services::new();
             let mut ota_node = crate::ota::tests::serving(services.ask_server());
-            let ctx = CanOpenCtx {
+            let ctx = Ctx {
                 bus: &mut bus,
                 node_id: NODE,
                 dictionary,

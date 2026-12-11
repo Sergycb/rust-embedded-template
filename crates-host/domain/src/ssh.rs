@@ -81,7 +81,7 @@ pub use session::{PORT, SSH_BUFFER, TCP_BUFFER};
     missing_debug_implementations,
     reason = "объекты платы в контексте (`Stack`, `Tcp`, `Updater`, шина, поток) не реализуют Debug"
 )]
-pub struct SshCtx<K = &'static [u8; 32]> {
+pub struct Ctx<K = &'static [u8; 32]> {
     /// Сетевой стек, на котором узел открывает свой сокет.
     pub stack: Stack<'static>,
     /// Сведения об устройстве для `info`.
@@ -109,8 +109,8 @@ pub struct SshCtx<K = &'static [u8; 32]> {
 /// Узел `SSH`: обслуживает соединение за соединением, пока жива прошивка;
 /// не возвращается.
 // {%- if ssh_host_key == "config" %}
-pub async fn task<F: NorFlash>(mut ctx: SshCtx<Stored<F>>) {
-    // {%- else %}{{newline}}pub async fn task(ctx: SshCtx) {
+pub async fn task<F: NorFlash>(mut ctx: Ctx<Stored<F>>) {
+    // {%- else %}{{newline}}pub async fn task(ctx: Ctx) {
     // {%- endif %}
     info!("ssh: узел запущен");
     // Ключ хоста и доступ — подготовка на весь срок работы: от сессии к

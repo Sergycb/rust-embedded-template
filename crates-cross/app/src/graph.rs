@@ -88,8 +88,8 @@ supervisor_graph! {
     // местом: подписчика в шаблоне нет, и первым его займёт тот, кто первым
     // позовёт `CPU_LOAD::PERCENT.receiver()`. Само значение в лог не идёт —
     // читатель должен быть, иначе процент некуда девать.
-    instance!(CPU_LOAD, ::domain::cpu_load::task, ::domain::cpu_load::CpuLoadCtx,
-        ::domain::cpu_load::CpuLoadCtx {
+    instance!(CPU_LOAD, ::domain::cpu_load::task, ::domain::cpu_load::Ctx,
+        ::domain::cpu_load::Ctx {
             sleep_ticks: ::domain::cpu_load::sleep_ticks(),
             heartbeat,
             percent: CPU_LOAD::PERCENT.sender(),
@@ -122,12 +122,12 @@ supervisor_graph! {
     // (`sync-request`): протокол получает исход именно своей команды, а
     // CANopen шлёт, не дожидаясь исхода.
     instance!(OTA, ::domain::ota::task,
-        ::domain::ota::OtaCtx<
+        ::domain::ota::Ctx<
             'static,
             ::domain::ota::Updater<crate::storage::Ota>,
             cpu::System,
         >,
-        ::domain::ota::OtaCtx {
+        ::domain::ota::Ctx {
             flash: OTA::FLASH.init(::domain::ota::Updater::new(crate::storage::ota(
                 {{ board }}.flash{% if external_flash == "true" %}, {{ board }}.ext_flash_bus{% endif %}
             ))),
@@ -188,8 +188,8 @@ supervisor_graph! {
     // которое собрала плата (`{{ board }}.{{ f[4] }}.device`, `bsp::usb::{{ f[4] }}`): без него хост
     // не видит устройства, а поток CDC — ни одного пакета.
     instance!(USB_{{ f[4] | upcase }}, ::domain::usb::task,
-        ::domain::usb::UsbCtx<crate::{% for part in parts %}{{ part | capitalize }}{% endfor %}Device>,
-        ::domain::usb::UsbCtx {
+        ::domain::usb::Ctx<crate::{% for part in parts %}{{ part | capitalize }}{% endfor %}Device>,
+        ::domain::usb::Ctx {
             device: {{ board }}.{{ f[4] }}.device,
         },{% if ota == "true" %}
         deps: [OTA ready],{% endif %});
@@ -201,8 +201,8 @@ supervisor_graph! {
     // устройством чипа (`crate::EthernetDevice`): без него сокеты протоколов не
     // получают ни одного пакета. Один на `tcp` и `udp`: стек у них общий.
     instance!(NET, ::domain::net::task,
-        ::domain::net::NetCtx<::domain::net::Runner<'static, crate::EthernetDevice>>,
-        ::domain::net::NetCtx {
+        ::domain::net::Ctx<::domain::net::Runner<'static, crate::EthernetDevice>>,
+        ::domain::net::Ctx {
             runner: {{ board }}.ethernet.runner,
         });
 {%- endif %}
@@ -227,8 +227,8 @@ supervisor_graph! {
     // Поток — рычаг платы; вход — по паролю `domain::console::PASSWORD`;
     // сеть показывает MAC и адрес в `info`, если она есть.
     instance!(CONSOLE, ::domain::console::task,
-        ::domain::console::ConsoleCtx<'static, {{ srct }}>,
-        ::domain::console::ConsoleCtx {
+        ::domain::console::Ctx<'static, {{ srct }}>,
+        ::domain::console::Ctx {
             io: CONSOLE::IO.init({{ src }}),
             info: {{ device }},
             app: {{ app_info }},
@@ -328,12 +328,12 @@ supervisor_graph! {
     // по `OTA_BASE` уходят узлу `OTA` командами — клиентом его входа `CMD`
     // (`Client` с номером этого транспорта), остальное — карте проекта.
     instance!(MODBUS_{{ node }}, ::domain::modbus::task,
-        ::domain::modbus::ModbusCtx<
+        ::domain::modbus::Ctx<
             'static,
             {{ ty }},
             ::domain::modbus::OtaRegisters<crate::registers::Handle>,
         >,
-        ::domain::modbus::ModbusCtx {
+        ::domain::modbus::Ctx {
             link: MODBUS_{{ node }}::LINK.init({{ link }}),
             handler: ::domain::modbus::Slave::new(
                 1,
@@ -349,8 +349,8 @@ supervisor_graph! {
         })
     {%- else %}
     instance!(MODBUS_{{ node }}, ::domain::modbus::task,
-        ::domain::modbus::ModbusCtx<'static, {{ ty }}, crate::registers::Handle>,
-        ::domain::modbus::ModbusCtx {
+        ::domain::modbus::Ctx<'static, {{ ty }}, crate::registers::Handle>,
+        ::domain::modbus::Ctx {
             link: MODBUS_{{ node }}::LINK.init({{ link }}),
             handler: ::domain::modbus::Slave::new(
                 1,
@@ -382,12 +382,12 @@ supervisor_graph! {
     // объекты по команде `save` и адрес, назначенный по LSS (ключи
     // `domain::canopen::{OBJECTS_KEY, NODE_ID_KEY}`){% else %}раздела настроек нет — объекты и адрес не сохраняются{% endif %}.
     instance!(CANOPEN_{{ node }}, ::domain::canopen::task,
-        ::domain::canopen::CanOpenCtx<
+        ::domain::canopen::Ctx<
             'static,
             cpu::can::{{ f[4] }}::Can,
             ::domain::settings::Settings<{% if config == "true" %}crate::storage::ConfigFlash{% else %}::domain::settings::NoFlash{% endif %}>,
         >,
-        ::domain::canopen::CanOpenCtx {
+        ::domain::canopen::Ctx {
             bus: CANOPEN_{{ node }}::BUS.init({{ board }}.{{ f[4] }}),
             node_id: 1,
             dictionary: ::domain::canopen::dictionary(),
@@ -426,8 +426,8 @@ supervisor_graph! {
     // обработчик шлёт узлу `OTA` на вход `CMD` своим клиентом (номер этого
     // транспорта) и отвечает хосту их исходом.{% endif %}{{ sizes }}
     instance!(PROTOBUF_{{ node }}, ::domain::protobuf::task,
-        ::domain::protobuf::ProtobufCtx<'static, {{ ty }}>,
-        ::domain::protobuf::ProtobufCtx {
+        ::domain::protobuf::Ctx<'static, {{ ty }}>,
+        ::domain::protobuf::Ctx {
             link: PROTOBUF_{{ node }}::LINK.init({{ link }}),
             // Ответ кодируется сюда, а не в буфер канала: там может лежать
             // недочитанный кадр, и ответ уходит через `send_from`.
@@ -475,8 +475,8 @@ supervisor_graph! {
     // (файл `rest-token.txt`).{% if ota == "true" %}
     // Перезагрузку узел просит у узла `OTA` своим клиентом — номера следом за
     // транспортами: сессия приёма у OTA — одного клиента.{% endif %}
-    instance!(HTTP_{{ i }}, ::domain::http::task, ::domain::http::HttpCtx,
-        ::domain::http::HttpCtx {
+    instance!(HTTP_{{ i }}, ::domain::http::task, ::domain::http::Ctx,
+        ::domain::http::Ctx {
             index: {{ i }},
             stack: {{ board }}.ethernet.stack,
             info: {{ device }},
@@ -509,11 +509,11 @@ supervisor_graph! {
     // клиентом, номер следом за остальными.{% endif %}
     instance!(SSH, ::domain::ssh::task,
         {%- if ssh_host_key == "config" %}
-        ::domain::ssh::SshCtx<::domain::ssh::Stored<crate::storage::ConfigFlash>>,
+        ::domain::ssh::Ctx<::domain::ssh::Stored<crate::storage::ConfigFlash>>,
         {%- else %}
-        ::domain::ssh::SshCtx,
+        ::domain::ssh::Ctx,
         {%- endif %}
-        ::domain::ssh::SshCtx {
+        ::domain::ssh::Ctx {
             stack: {{ board }}.ethernet.stack,
             info: {{ device }},
             app: {{ app_info }},
@@ -548,8 +548,8 @@ supervisor_graph! {
     // соединение — TCP-клиент на стеке `{{ board }}.ethernet.stack` в буферах, которые
     // объявляет граф, буферы `minimq` — `static` в блоке узла.{% if ota == "true" %} `cmd/reboot` —
     // командой узлу `OTA` своим клиентом, номер следом за остальными.{% endif %}
-    instance!(MQTT, ::domain::mqtt::task, ::domain::mqtt::MqttCtx,
-        ::domain::mqtt::MqttCtx {
+    instance!(MQTT, ::domain::mqtt::task, ::domain::mqtt::Ctx,
+        ::domain::mqtt::Ctx {
             stack: {{ board }}.ethernet.stack,
             info: {{ device }},
             app: {{ app_info }},
