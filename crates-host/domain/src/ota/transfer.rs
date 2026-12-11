@@ -58,7 +58,7 @@ use ports::{MAX_WRITE_SIZE, Partitions, PendingImage, Reboot};
 use super::Answer;
 use super::commands::{Chunk, Progress, Rejection, SIGNATURE_BYTES};
 use super::storage::{Updater, UpdaterError};
-use super::{ClientId, Command, Reply, Request};
+use super::{ClientId, Command, Request};
 use crate::ota::version;
 
 /// Сколько приём ждёт следующую команду, прежде чем его бросить.
@@ -100,15 +100,15 @@ pub(super) struct Ota<'a, F, R> {
     /// Адаптер обновления поверх разделов флеша (`Updater`).
     flash: &'a mut F,
     /// Перезагрузка МК (`Reboot`) — для команды `Reboot`.
-    reboot: &'a mut R,
+    reboot: R,
     /// Версия этой прошивки: образ не новее неё отвергается на `Finish`.
-    running_version: &'a mut u32,
+    running_version: u32,
     /// Подтверждён ли образ в этом запуске.
-    confirmed: &'a mut bool,
+    confirmed: bool,
     /// Вход `CMD`: запрос с ответом.
-    cmd: supervisor::Server<'a, Request, Reply>,
+    cmd: crate::ota::Server<'a>,
     /// Вход `ASK`: команда без ожидания исхода.
-    ask: supervisor::AskServer<'a, Request, Reply>,
+    ask: crate::ota::AskServer<'a>,
     /// Готовность узла: подтверждение образа выполнено.
     ready: supervisor::Readiness,
 }
@@ -118,11 +118,11 @@ impl<'a, F, R> Ota<'a, F, R> {
     #[must_use]
     pub(super) const fn new(
         flash: &'a mut F,
-        reboot: &'a mut R,
-        running_version: &'a mut u32,
-        confirmed: &'a mut bool,
-        cmd: supervisor::Server<'a, Request, Reply>,
-        ask: supervisor::AskServer<'a, Request, Reply>,
+        reboot: R,
+        running_version: u32,
+        confirmed: bool,
+        cmd: crate::ota::Server<'a>,
+        ask: crate::ota::AskServer<'a>,
         ready: supervisor::Readiness,
     ) -> Self {
         Self {
@@ -327,7 +327,7 @@ impl Receiving {
             return State::Receiving(busy(self, client, served));
         }
         let outcome = match self.transfer.finish(&mut *io.flash).await {
-            Ok(len) => apply(&mut *io.flash, *io.running_version, &self.signature, len)
+            Ok(len) => apply(&mut *io.flash, io.running_version, &self.signature, len)
                 .await
                 .map_err(|err| {
                     warn!("ota: применение отвергнуто: {:?}", &err);
@@ -343,7 +343,7 @@ impl Receiving {
                 // Обмен запрошен (`STATE = Swap`): подтверждение текущего
                 // образа теперь сняло бы запрос — и раз не вышло при старте,
                 // больше его не пробуем (см. `begin`).
-                *io.confirmed = true;
+                io.confirmed = true;
                 info!("ota: образ принят, обмен разделов на следующем сбросе");
                 served.respond(Ok(Progress::Ready));
                 State::Ready(Ready { owner: client })
@@ -458,9 +458,9 @@ where
 
     /// Подтверждение образа, если его ещё не было (см. `begin`).
     async fn confirm(&mut self) {
-        if !*self.confirmed {
+        if !self.confirmed {
             match self.flash.mark_booted().await {
-                Ok(()) => *self.confirmed = true,
+                Ok(()) => self.confirmed = true,
                 Err(err) => warn!("ota: не удалось подтвердить образ: {:?}", &err),
             }
         }

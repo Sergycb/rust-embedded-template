@@ -82,25 +82,23 @@ pub use slave::{PRODUCT, Slave, VENDOR};
 pub use map::{OTA_BASE, OTA_REGISTERS, OtaRegisters, STATUS_REGISTERS};
 // {%- endif %}
 
-// Узел объявлен рядом со своей задачей, по узлу на транспорт.
+// Узел объявлен в графе по узлу на транспорт.
 //
-// `<L, R>` — параметры фрагмента: канал платы и карта регистров приложения
-// `domain` не видит. `local` на обоих — канал вправе быть `!Send`
-// (периферия, сокет), slave — тоже (ручки к общей карте, клиенты входов
-// других узлов).
-supervisor::supervisor_fragment! {
-    name: MODBUS_FRAG<L, R>;
-    boot: inputs: struct $crate::modbus::ModbusWiring;
-
-    node resources: [
-            /// Кадровый канал — с буфером кадра: не меньше самого длинного
-            /// запроса и ответа протокола.
-            LINK: local L = inputs.link,
-            /// Modbus slave над картой приложения: что ответить на кадр.
-            HANDLER: local $crate::modbus::Slave<R> = inputs.handler
-        ],
-        ctx: $crate::modbus::ModbusCtx,
-        task: $crate::modbus::task;
+// `<L, R>` — параметры контекста: канал платы и карта регистров приложения
+// `domain` не видит. Канал вправе быть `!Send` (периферия, сокет), slave —
+// тоже (ручки к общей карте, клиенты входов других узлов); задаче это не
+// помеха.
+#[expect(
+    missing_debug_implementations,
+    reason = "объекты платы в контексте (`Stack`, `Tcp`, `Updater`, шина, поток) не реализуют Debug"
+)]
+pub struct Ctx<'a, L, R> {
+    /// Кадровый канал — с буфером кадра: не меньше самого длинного
+    /// запроса и ответа протокола. Ссылкой: граф кладёт канал в `StaticCell`,
+    /// а тест после прогона смотрит в тот же канал.
+    pub link: &'a mut L,
+    /// Modbus slave над картой приложения: что ответить на кадр.
+    pub handler: Slave<R>,
 }
 
 /// Узел протокола: обслуживает канал, пока жив, и не выходит никогда.
@@ -114,7 +112,7 @@ supervisor::supervisor_fragment! {
 /// Без `watchdog:` намеренно: узел законно
 /// ждёт запрос сколько угодно, и отметка по таймеру сторожила бы
 /// исполнитель, а не работу.
-pub async fn task<L, R>(ctx: ModbusCtx<'_, L, R>)
+pub async fn task<L, R>(mut ctx: Ctx<'_, L, R>)
 where
     L: FrameLink,
     L::Error: FormatOrDebug,
@@ -155,7 +153,7 @@ pub(crate) mod fake {
     // {%- endif %}
     use std::collections::VecDeque;
 
-    use super::{ModbusCtx, Slave, task};
+    use super::{Ctx, Slave, task};
     use crate::modbus::{Bits, BitsMut, Registers, Words, WordsMut};
 
     // {%- if modbus_master == "true" %}
@@ -338,12 +336,8 @@ pub(crate) mod fake {
 
     /// Гоняет узел над `link` и slave'ом `handler` по всем заготовленным кадрам, пока
     /// он не станет ждать следующий.
-    pub(crate) fn serve<R: Registers>(link: &mut Link, handler: &mut Slave<R>) {
-        let ctx = ModbusCtx {
-            link,
-            handler,
-            index: 0,
-        };
+    pub(crate) fn serve<R: Registers>(link: &mut Link, handler: Slave<R>) {
+        let ctx = Ctx { link, handler };
         let mut task = pin!(task(ctx));
         let mut cx = Context::from_waker(Waker::noop());
         assert!(task.as_mut().poll(&mut cx).is_pending(), "ждёт кадр");
@@ -378,7 +372,7 @@ mod tests {
         // Второй кадр — чужому адресу: slave молчит, и узел не отправляет
         // ничего.
         let mut link = Link::with([Ok(read(1)), Ok(read(2)), Ok(read(1))], 260);
-        serve(&mut link, &mut slave());
+        serve(&mut link, slave());
         assert_eq!(link.sent, [REPLY.to_vec(), REPLY.to_vec()]);
     }
 
@@ -394,7 +388,7 @@ mod tests {
             ],
             260,
         );
-        serve(&mut link, &mut slave());
+        serve(&mut link, slave());
         assert_eq!(link.sent, [REPLY.to_vec()]);
     }
 
@@ -408,7 +402,7 @@ mod tests {
         ] {
             let mut link = Link::with([Ok(read(1)), Ok(read(1))], 260);
             link.send = send;
-            serve(&mut link, &mut slave());
+            serve(&mut link, slave());
             assert_eq!(link.sent.len(), 2, "оба кадра обработаны");
         }
     }

@@ -223,8 +223,10 @@ Liquid в корневом workspace — только в комментария�
 ```toml
 # {%- comment %}
 supervisor   = { git = "https://github.com/Sergycb/rust-lib.git", rev = "<ревизия>" }
+sync-request = { git = "https://github.com/Sergycb/rust-lib.git", rev = "<ревизия>" }
 # {%- endcomment %}
 #{{newline}}supervisor   = { git = "{{rust_lib}}.git", rev = "{{rust_lib_rev}}" }
+#{{newline}}sync-request = { git = "{{rust_lib}}.git", rev = "{{rust_lib_rev}}" }
 ```
 
 В шаблоне первая строка рабочая, вторая — комментарий; в проекте первой нет, а
@@ -241,6 +243,11 @@ supervisor   = { git = "https://github.com/Sergycb/rust-lib.git", rev = "<рев
 генерация брала бы текущий main rust-lib, и смена его API роняла бы свежие
 проекты без правки шаблона. Новая ревизия — правка шаблона под неё: хук,
 литералы корневого `Cargo.toml`, `Cargo.lock`, затем проверка генерацией.
+
+Пин — **тег**, а не SHA: так велит CHANGELOG самой библиотеки («потребители
+пинятся на перечисленные здесь теги»), и по `rev` видно, какая версия приехала
+в проект. Тег резолвится в коммит при первой сборке и дальше живёт в
+`Cargo.lock` проекта.
 
 Удвоенная фигурная скобка в исходнике — тег Liquid, где бы она ни стояла: в
 строке формата Rust (экранированная скобка в `write!`), в комментарии, в

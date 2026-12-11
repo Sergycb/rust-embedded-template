@@ -159,6 +159,12 @@ getrandom              = { version = "0.4.3" }
 {%- endif %}
 # Мьютексы флеша, внешней флеши и сторожа (`cpu/src/flash.rs`,
 # `cpu/src/external.rs`, `cpu/src/wdg.rs`), а ещё каналы узлов (`app`/`boot`).
+# Версия 0.8 — не отставание: `embassy-embedded-hal` 0.6 (разделы флеша,
+# `BlockingPartition`) и `embassy-boot` 0.7 объявляют `embassy-sync = "0.8.0"`,
+# а их `RawMutex` — трейт именно 0.8: тип из 0.9 их границу не удовлетворит.
+# Вторая копия 0.9 приезжает через `domain` и `supervisor` — там свои типы, и
+# границы между копиями нет. Поднимать 0.8 здесь — только вместе с
+# `embassy-embedded-hal` и `embassy-boot`.
 embassy-sync       = { version = "0.8.0" }
 {%- if shared_flash == "true" or external_flash == "true" or ota == "true" and ota_store == "external" or cache contains "scb_d" or cache contains "icache" or cache contains "dcen" or config_store == "eeprom" %}
 # Трейты `NorFlash` — нужны `boot/src/external.rs` (геометрия драйвера внешней
@@ -203,7 +209,7 @@ embedded-io-async  = { version = "0.7.0" }
 # Из семи вариантов взяты миллисекунды: секунды слишком грубы для старта, где
 # всё интересное укладывается в десятки миллисекунд, а микросекунды дают
 # лишние три разряда в каждой строке.
-embassy-time       = { version = "0.5.1" }
+embassy-time       = { version = "0.5.2" }
 # default отключён, чтобы состав фич был виден списком, но обе входящие в
 # него фичи здесь же и перечислены: `semihosting` — канал, которым тест
 # сообщает результат раннеру, `panic-handler` — то, что превращает панику в
@@ -247,16 +253,18 @@ shadow-rs        = { version = "2.0.0", default-features = false }
 assign-resources = { version = "0.5.0" }
 
 # Крейты из личной библиотеки ({{rust_lib}}). `supervisor` объявлен и в
-# корневом workspace'е — для фрагментов `domain`, ревизия та же; здесь — с
-# фичами прошивки, рядом — `watchdog`, нужный только ей.
+# корневом workspace'е — для `domain`, ревизия та же; здесь — с фичами
+# прошивки, рядом — `watchdog` и `sync-request`.
 #
 # `supervisor` — вместо трёх сторонних крейтов: `embassy-supervisor`
 # (упорядоченный старт по графу), `embassy-task-watchdog` (мультиплексор
 # watchdog'ов — здесь блок `watchdog:` в том же макросе) и `ector`
-# (actor-паттерн — здесь поля `inbox:`/`publish:`/`request:` узла). С ними
+# (actor-паттерн — здесь `RpcService`/`AskService` из `sync-request`). С ними
 # три независимых макро-DSL описывали бы один и тот же граф задач трижды.
 # `watchdog` — no_std-ядро мультиплексора (трейт `HardwareWatchdog`),
 # нужно напрямую, чтобы `cpu` мог реализовать этот трейт над IWDG.
+# `sync-request` — службы «запрос — ответ»: `static` входа `CMD` и `ASK`
+# узла OTA объявляет граф, а типы хэндлов называет `domain`.
 #
 # Фичи `defmt` у `supervisor` нет: библиотека сама ничего не
 # печатает. Что видно в логе, решает прошивка: ошибку
@@ -264,34 +272,21 @@ assign-resources = { version = "0.5.0" }
 # аппаратным сбросом — `before_reset` в `cpu::wdg`, застой и восстановление
 # узла — наблюдатель `observe:` в `graph.rs`, исход прогона — тело задачи.
 #
-# * `metadata-name` — имя узла из DSL попадает в
-#   `embassy_executor::Metadata`, то есть в defmt-виды задач и в дампы, где
-#   иначе стоял бы непрозрачный идентификатор. Занимает flash: по
-#   `&'static str` на узел.
+# * `startup` — `deps:` и `ready` графа: порядок входа узлов и уровень
+#   готовности, на который ссылается `deps: [OTA ready]`.
 #
-# * `local-resources` — ради слотов `local`: они держат `!Send`-объекты
-#   платы{% if ota == "true" %} (например, `domain::ota::Updater` над разделами, которые строит `app`
-#   из ручки `board.flash` или `board.ext_flash_bus`,
-#   ссылается на `Mutex<ThreadModeRawMutex, …>`){% endif %}, а обычный слот — это `static`,
-#   которому нужен `Send`.
-#   Фича включает `LocalResourceSlot` и снимает у `supervisor`
-#   `forbid(unsafe_code)` до `deny` (у слота один документированный
-#   `unsafe impl Sync`), а макрос эмитит по `unsafe`-блоку на каждый такой
-#   `static` (`LocalResourceSlot::empty()`) в `app`: обязательство «значение
-#   живёт на исполнителе, спавнящем узлы» лежит в `app`, а не в
-#   библиотеке.{% if shared_flash == "true" %} Это то же допущение «один исполнитель», что у
-#   неблокирующего мьютекса флеша (docs/hardware.md).{% endif %}
+# * `watchdog` — блок `watchdog:` графа и дедлайны узлов.
 #
-# * Слова DSL — под фичами, все выключены по умолчанию: фичи слов своих
-#   фрагментов включает `domain` (crates-host/domain/Cargo.toml), а здесь —
-#   слова самого графа (блок `watchdog:` — `watchdog`). Слово без фичи — ошибка
-#   компиляции с её именем.
+# * Атрибуты `instance!` — под фичами, все выключены по умолчанию: фичи
+#   своих слов включает `domain` (crates-host/domain/Cargo.toml), а здесь —
+#   блок `watchdog:` и `deps:`/`ready` самого графа. Атрибут без фичи —
+#   ошибка компиляции с её именем.
 supervisor       = { git = "{{rust_lib}}.git", rev = "{{rust_lib_rev}}", features = [
-	"metadata-name",
-	"local-resources",
+	"startup",
 	"watchdog",
 ] }
 watchdog         = { git = "{{rust_lib}}.git", rev = "{{rust_lib_rev}}" }
+sync-request     = { git = "{{rust_lib}}.git", rev = "{{rust_lib_rev}}" }
 {%- if external_flash == "true" %}
 
 # Драйвер внешней флеши Winbond W25Q (W25Q10..W25Q128) по SPI или QSPI —

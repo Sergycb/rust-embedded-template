@@ -7,7 +7,7 @@
 
 ## Быстрый старт
 
-Часть зависимостей — `supervisor`, `watchdog` — git-крейты
+Часть зависимостей — `supervisor`, `watchdog`, `sync-request` — git-крейты
 [rust-lib]({{rust_lib}}) (адрес вводится при генерации; `--define rust_lib=…`):
 без доступа к этому репозиторию проект не соберётся ни локально, ни в CI, если
 источник приватный.{% if ci == "github" %}
@@ -61,7 +61,7 @@ cargo run -p app                    # прошить приложение и с�
 {%- capture app_mods %}{% if net_services != "" %}, `net`{% endif %}, `graph.rs`{% endcapture %}
 | Сборка адаптеров | `crates-cross/app/src/` ({{ app_mods | remove_first: ", " }}) | типы и буферы каналов протоколов и служб{% if ota == "true" or config == "true" %}; {% if ota == "true" %}адаптер обновления{% if config == "true" %} и {% endif %}{% endif %}{% if config == "true" %}хранилище настроек{% endif %} над кусками флеша платы — их тип назван прямо во входе узла{% endif %} |
 | Граф задач | `crates-cross/app/src/graph.rs` | `supervisor_graph!`: порядок старта, watchdog, обмен между задачами |
-| Логика и узлы | `crates-host/domain/` | всё, что не про регистры: протоколы, конфигурация, а также объявления узлов (`supervisor_fragment!`) и их работа (`domain::heartbeat::task`, `domain::cpu_load::task` — циклы и typestate-состояния на контексте узла) — тестируется на хосте; логика вне задач — функции над портами |
+| Логика и узлы | `crates-host/domain/` | всё, что не про регистры: протоколы, конфигурация, а также контексты узлов (`Ctx`) и их работа (`domain::heartbeat::task`, `domain::cpu_load::task` — циклы и typestate-состояния на контексте узла) — тестируется на хосте; логика вне задач — функции над портами |
 {%- if adapters_hw == "true" %}
 {%- capture hw_list %}{% if has_usb == "true" %}, устройство USB с потоком CDC ACM над `embassy-usb` (`adapters_hw::usb`){% endif %}{% if has_net == "true" %}, стек `embassy-net` с фоновой работой (`adapters_hw::net`){% endif %}{% if config_store == "eeprom" %}, EEPROM как `NorFlash` (`adapters_hw::eeprom`){% endif %}{% endcapture %}
 | Обёртки над железом без чипа | `crates-host/adapters-hw/` | то, из чего `bsp` собирает рычаги, когда чип не нужен{% if hw_list != "" %}: {{ hw_list | remove_first: ", " }}{% endif %}; заглушки платы (`stub`) и фейки host-тестов (`fake`) — модулями рядом с тем, что они подменяют |
@@ -71,10 +71,10 @@ cargo run -p app                    # прошить приложение и с�
 | Реализации портов | `crates-host/adapters-logic/` | реализации трейтов `ports`, когда их несколько: {{ logic_list | remove_first: ", " }} — тестируется на хосте |
 {%- endif %}
 {%- if protocol == "protobuf" %}
-| Схема protobuf | `crates-host/proto/` | `.proto` и типы, сгенерированные `micropb-gen` в `build.rs` (схему разбирает `protox`, системный `protoc` не нужен); пример — конверт `Request`/`Response` с `request_id`, проект заменяет своим. Обрабатывает узел `domain::PROTOBUF_FRAG`: `domain::protobuf::Service` разводит команды по обработчикам `domain::protobuf::service`{% if ota == "true" %} и `domain::protobuf::service::OtaHandler`{% endif %} |
+| Схема protobuf | `crates-host/proto/` | `.proto` и типы, сгенерированные `micropb-gen` в `build.rs` (схему разбирает `protox`, системный `protoc` не нужен); пример — конверт `Request`/`Response` с `request_id`, проект заменяет своим. Обрабатывает узел `domain::protobuf`: `domain::protobuf::Service` разводит команды по обработчикам `domain::protobuf::service`{% if ota == "true" %} и `domain::protobuf::service::OtaHandler`{% endif %} |
 {%- endif %}
 {%- if protocol == "canopen" %}
-| Описание устройства CANopen | `crates-host/canopen/` | `device.toml` — идентичность, PDO, объекты приложения; `build.rs` (`zencan-build`) генерирует из него словарь объектов и `static`-объекты узла (`NODE_MBOX`, `NODE_STATE`, `OD_TABLE`), которые compose-site передаёт узлу `domain::CANOPEN_FRAG`; пример — проект заменяет своим |
+| Описание устройства CANopen | `crates-host/canopen/` | `device.toml` — идентичность, PDO, объекты приложения; `build.rs` (`zencan-build`) генерирует из него словарь объектов и `static`-объекты узла (`NODE_MBOX`, `NODE_STATE`, `OD_TABLE`), которые compose-site передаёт узлу `domain::canopen`; пример — проект заменяет своим |
 {%- endif %}
 
 Первый свой узел — от модуля в `domain` до записи в графе и теста на хосте —

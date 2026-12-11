@@ -41,25 +41,23 @@ use self::service::{decode_reason, encode};
 
 pub use service::{REQUEST_MAX, RESPONSE_MAX, Service};
 
-// Узел объявлен рядом со своей задачей, по узлу на транспорт.
+// Узел объявлен в графе, по узлу на транспорт.
 //
-// `<L>` — параметр фрагмента: канал платы `domain` не видит. `local` на
-// канале и обработчике — канал вправе быть `!Send` (периферия, сокет).
-// Буфер ответа — память compose-site (`static [u8; RESPONSE_MAX]` в графе).
-supervisor::supervisor_fragment! {
-    name: PROTOBUF_FRAG<L>;
-    boot: inputs: struct $crate::protobuf::ProtobufWiring;
-
-    node resources: [
-            /// Кадровый канал.
-            LINK: local L = inputs.link,
-            /// Обработчик сообщений.
-            SERVICE: local $crate::protobuf::Service = inputs.service,
-            /// Буфер ответа.
-            RESPONSE: &'static mut [u8] = inputs.response
-        ],
-        ctx: $crate::protobuf::ProtobufCtx,
-        task: $crate::protobuf::task;
+// `<L>` — параметр контекста: канал платы `domain` не видит. Канал вправе
+// быть `!Send` (периферия, сокет) — задаче это не помеха. Буфер ответа —
+// память графа (`StaticCell<[u8; RESPONSE_MAX]>` в блоке `instance!`).
+#[expect(
+    missing_debug_implementations,
+    reason = "объекты платы в контексте (`Stack`, `Tcp`, `Updater`, шина, поток) не реализуют Debug"
+)]
+pub struct Ctx<'a, L> {
+    /// Кадровый канал. Ссылкой: граф кладёт его в `StaticCell`, а тест после
+    /// прогона смотрит в тот же канал.
+    pub link: &'a mut L,
+    /// Обработчик сообщений.
+    pub service: Service,
+    /// Буфер ответа.
+    pub response: &'static mut [u8],
 }
 
 /// Узел `PROTOBUF`: обслуживает канал, пока жив, и не выходит никогда.
@@ -74,7 +72,7 @@ supervisor::supervisor_fragment! {
 /// Без `watchdog:` намеренно: узел законно
 /// ждёт запрос сколько угодно, и отметка по таймеру сторожила бы
 /// исполнитель, а не работу.
-pub async fn task<L>(ctx: ProtobufCtx<'_, L>)
+pub async fn task<L>(mut ctx: Ctx<'_, L>)
 where
     L: FrameDuplex,
     L::Error: FormatOrDebug,
@@ -133,7 +131,7 @@ mod tests {
     use proto::{Get, Request, Request_, Response, Response_, heapless};
 
     use super::service::{APP, INFO};
-    use super::{Service, task};
+    use super::{Ctx, Service, task};
 
     /// Канал: отдаёт заготовленные исходы `recv` — кадр снимается в опросе,
     /// который его возвращает, как требует `FrameDuplex`; кончились — ждёт.
@@ -218,17 +216,20 @@ mod tests {
     /// входом `CMD` опрашивается по очереди с ним, так что и команда обновления
     /// получает ответ{% endif %}.
     fn serve(link: &mut Link, capacity: usize) {
-        let stand = supervisor::stand!(PROTOBUF_FRAG<Link>);
         // {%- if ota == "true" %}
         let (ota, mut ota_node) = crate::ota::tests::live();
         // {%- endif %}
-        let mut service = Service::new(
+        let service = Service::new(
             INFO, APP, // {%- if ota == "true" %}
             ota,
             // {%- endif %}
         );
         let response: &'static mut [u8] = vec![0; capacity].leak();
-        let mut node = pin!(task(stand.ctx(link, &mut service, response)));
+        let mut node = pin!(task(Ctx {
+            link,
+            service,
+            response,
+        }));
         poll(node.as_mut());
         // {%- if ota == "true" %}
         for _ in 0..8 {
@@ -315,11 +316,14 @@ mod tests {
             }),
         ))]);
         {
-            let stand = supervisor::stand!(PROTOBUF_FRAG<Link>);
             let (ota, mut ota_node) = crate::ota::tests::live();
-            let mut service = Service::new(INFO, APP, ota);
+            let service = Service::new(INFO, APP, ota);
             let response: &'static mut [u8] = vec![0; 64].leak();
-            let mut node = pin!(task(stand.ctx(&mut link, &mut service, response)));
+            let mut node = pin!(task(Ctx {
+                link: &mut link,
+                service,
+                response,
+            }));
             for _ in 0..8 {
                 poll(node.as_mut());
                 poll(ota_node.as_mut());

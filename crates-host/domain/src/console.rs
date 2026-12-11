@@ -19,6 +19,11 @@ use defmt_or_log::{info, warn};
 use embassy_time::{Duration, Timer};
 use embedded_io_async::{Read, Write};
 
+use crate::device::{AppInfo, DeviceInfo};
+// {%- if ota == "true" %}
+use crate::ota::Client;
+// {%- endif %}
+
 use shell::{Device, LINE, shell};
 // {%- endif %}
 // {%- if has_net == "true" %}
@@ -42,7 +47,7 @@ const WRONG_PASSWORD_PAUSE: Duration = Duration::from_secs(1);
 // {%- endif %}
 // {%- if has_net == "true" %}
 
-/// Стек консоли. Псевдоним — чтобы `app`, где раскрывается фрагмент, не
+/// Стек консоли. Псевдоним — чтобы граф, где собирается контекст узла, не
 /// зависел от `embassy-net` сам.
 pub type ConsoleStack = Option<Stack<'static>>;
 // {%- endif %}
@@ -58,6 +63,34 @@ const _: () = assert!(
     "console/password.rs не заполнен: сгенерируйте проект заново или впишите соль и хэш"
 );
 
+// {%- if has_cli == "true" %}
+// Узел `CONSOLE`: консоль поверх выбранного UART/USB. Живёт рядом с задачей;
+// поток — значение, а не `static`: `RefCell` в `shell` делает future `!Send`,
+// и задача получает его в контексте.
+#[expect(
+    missing_debug_implementations,
+    reason = "объекты платы в контексте (`Stack`, `Tcp`, `Updater`, шина, поток) не реализуют Debug"
+)]
+pub struct Ctx<'a, IO> {
+    /// Поток консоли: `BufferedUart` или `CdcStream`.
+    pub io: &'a mut IO,
+    /// Сведения об устройстве: чип, заводской номер.
+    pub info: DeviceInfo,
+    /// Сведения о приложении: версия, коммит, причины старта.
+    pub app: AppInfo,
+    /// Хэш пароля входа.
+    pub login: PasswordHash,
+    // {%- if has_net == "true" %}
+    /// Стек сети проекта: `info` показывает MAC и адрес.
+    pub stack: ConsoleStack,
+    // {%- endif %}
+    // {%- if ota == "true" %}
+    /// Клиент входа `CMD` узла OTA — для `reboot`.
+    pub ota: Client,
+    // {%- endif %}
+}
+// {%- endif %}
+
 /// Вся заготовка нулевая — `post-script.rhai` её не перезаписал.
 const fn placeholder(hash: &[u8; 48]) -> bool {
     let mut i = 0;
@@ -71,41 +104,14 @@ const fn placeholder(hash: &[u8; 48]) -> bool {
 }
 
 // {%- if has_cli == "true" %}
-// Узел `CONSOLE`: консоль поверх выбранного UART/USB. Живёт рядом с задачей;
-// слот `IO` — `local`, потому что `RefCell` в `shell` делает future `!Send`.
-supervisor::supervisor_fragment! {
-    name: CONSOLE_FRAG<T>;
-    boot: inputs: struct $crate::console::ConsoleWiring;
-
-    node resources: [
-            /// Поток консоли: `BufferedUart` или `CdcStream`.
-            IO: local T = inputs.io,
-            /// Сведения об устройстве: чип, заводской номер.
-            INFO: $crate::device::DeviceInfo = inputs.info,
-            /// Сведения о приложении: версия, коммит, причины старта.
-            APP: $crate::device::AppInfo = inputs.app,
-            /// Хэш пароля входа.
-            LOGIN: $crate::console::PasswordHash = inputs.login,
-            // {%- if has_net == "true" %}
-            /// Стек сети проекта: `info` показывает MAC и адрес.
-            STACK: local $crate::console::ConsoleStack = inputs.stack,
-            // {%- endif %}
-            // {%- if ota == "true" %}
-            /// Клиент входа `CMD` узла OTA — для `reboot`.
-            OTA: $crate::ota::Client = inputs.ota,
-            // {%- endif %}
-        ],
-        ctx: $crate::console::ConsoleCtx,
-        task: $crate::console::task;
-}
 
 /// Узел `CONSOLE`: обслуживает консоль, пока жива прошивка; не возвращается.
 ///
 /// Спрашивает пароль, затем ведёт `shell`; после `exit`/Ctrl-D — снова
 /// пароль.
-pub async fn task<IO: Read + Write>(ctx: ConsoleCtx<'_, IO>) {
+pub async fn task<IO: Read + Write>(ctx: Ctx<'_, IO>) {
     info!("console: узел запущен");
-    let access = Access::new(*ctx.login);
+    let access = Access::new(ctx.login);
     loop {
         match sign_in(&mut *ctx.io, access).await {
             Some(true) => info!("console: вход выполнен"),
@@ -121,13 +127,13 @@ pub async fn task<IO: Read + Write>(ctx: ConsoleCtx<'_, IO>) {
             }
         }
         let device = Device {
-            info: ctx.info,
-            app: ctx.app,
+            info: &ctx.info,
+            app: &ctx.app,
             // {%- if has_net == "true" %}
-            stack: *ctx.stack,
+            stack: ctx.stack,
             // {%- endif %}
             // {%- if ota == "true" %}
-            ota: *ctx.ota,
+            ota: ctx.ota,
             // {%- endif %}
         };
         match shell(&mut *ctx.io, &device, None).await {
@@ -201,9 +207,7 @@ mod tests {
     // {%- endif %}
     // {%- if has_cli == "true" %}
     use super::login::tests::hashed;
-    use super::{
-        Access, ConsoleCtx, PasswordHash, RESTART_PAUSE, WRONG_PASSWORD_PAUSE, sign_in, task,
-    };
+    use super::{Access, Ctx, PasswordHash, RESTART_PAUSE, WRONG_PASSWORD_PAUSE, sign_in, task};
 
     /// Приветствие `shell`: сколько их — столько раз открывался `shell`.
     const BANNER: &str = "console, 'help' for commands";
@@ -647,28 +651,27 @@ mod tests {
         advances: &[Duration],
     ) {
         MockDriver::get().reset();
-        let mut info = device_info();
-        let mut app = app_info();
-        let mut login = PasswordHash(hashed("s3cret"));
+        let info = device_info();
+        let app = app_info();
+        let login = PasswordHash(hashed("s3cret"));
         // {%- if has_net == "true" %}
-        let mut stack = None;
+        let stack = None;
         // {%- endif %}
         // {%- if ota == "true" %}
-        let mut ota = crate::ota::tests::cmd().0;
+        let ota = crate::ota::tests::cmd().0;
         // {%- endif %}
         let mut cx = Context::from_waker(Waker::noop());
-        let mut node = pin!(task(ConsoleCtx {
+        let mut node = pin!(task(Ctx {
             io,
-            info: &mut info,
-            app: &mut app,
-            login: &mut login,
+            info,
+            app,
+            login,
             // {%- if has_net == "true" %}
-            stack: &mut stack,
+            stack,
             // {%- endif %}
             // {%- if ota == "true" %}
-            ota: &mut ota,
+            ota,
             // {%- endif %}
-            index: 0,
         }));
         assert!(node.as_mut().poll(&mut cx).is_pending());
         for &step in advances {

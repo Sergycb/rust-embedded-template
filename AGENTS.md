@@ -35,17 +35,17 @@ Liquid-ветки `if` ниже — ветки генерации. Общие и
   [docs/architecture.md](docs/architecture.md).
 - Стек протокола существует только в проекте, где протокол выбран —
   [docs/architecture.md](docs/architecture.md).
-- Подсистема объявляет узел `supervisor_fragment!` рядом со своей задачей: один узел без
-  имени, имена внутри полным путём, невидимые типы — параметрами —
+- Узел объявляется в графе одной строкой `instance!`, а в `domain` живут тело задачи и
+  её контекст (`Ctx`): тип одного аргумента, имена внутри полным путём, невидимые типы —
+  параметрами — [docs/architecture.md](docs/architecture.md).
+- Каждая задача узла — цикл на своём контексте: периодический, по событию или гонка
+  источников; проекция аргументов не пишется —
   [docs/architecture.md](docs/architecture.md).
-- Каждая задача узла — цикл на контексте фрагмента: периодический, по событию или гонка
-  источников; проекция аргументов (`task: f(ctx.поле)`) не пишется —
-  [docs/architecture.md](docs/architecture.md).
-- Объект, который больше слота, по значению в слот не кладётся: слот — `&'static mut T`
-  из `static` — [docs/architecture.md](docs/architecture.md).
-- Узлы не падают: `restart:` нет, задача возвращает `()`, отказ связи — запись в лог и
-  продолжение цикла — [docs/architecture.md](docs/architecture.md).
-- Кто строит адаптер, тот держит его память; узел получает адаптер готовым во входе —
+- Объект, который узел держит ссылкой, живёт в `static` графа (`StaticCell`), а не в кадре
+  `spawn_all` — [docs/architecture.md](docs/architecture.md).
+- Узлы не падают: `restart` у узла нет, задача возвращает `()`, отказ связи — запись в лог
+  и продолжение цикла — [docs/architecture.md](docs/architecture.md).
+- Кто строит адаптер, тот держит его память; узел получает адаптер готовым в контексте —
   [docs/architecture.md](docs/architecture.md).
 - `domain` зависит от `supervisor` и `embassy-executor` напрямую, но не от
   `embassy-stm32` — [docs/architecture.md](docs/architecture.md).
@@ -135,8 +135,10 @@ cargo xtask build         # cross: debug + release
   [docs/hardware.md](docs/hardware.md).
 {%- endif %}
 {%- if shared_flash == "true" or ota == "true" or config_store == "flash" or external_flash == "true" %}
-- `ThreadModeRawMutex` у мьютексов флеша и `local`-слоты узлов графа —
-  одно допущение «один исполнитель», менять вместе — [docs/hardware.md](docs/hardware.md).
+- `ThreadModeRawMutex` у мьютексов флеша — допущение «один исполнитель»; он из
+  `embassy-sync` 0.8, потому что 0.8 держат `embassy-embedded-hal` и `embassy-boot`;
+  у служб `sync-request` в графе свой, `CriticalSectionRawMutex` из 0.9 —
+  [docs/hardware.md](docs/hardware.md).
 {%- endif %}
 {%- if has_modbus == "true" %}
 - Карта регистров Modbus в допущение «один исполнитель» не входит: у неё свой мьютекс —
@@ -225,8 +227,8 @@ cargo xtask build         # cross: debug + release
   [docs/development.md](docs/development.md).
 {%- endif %}
 {%- if has_cli == "true" %}
-- Консоль в проекте одна и вместо SSH; поток консоли — рычаг платы, слот `IO` — `local` —
-  [docs/development.md](docs/development.md).
+- Консоль в проекте одна и вместо SSH; поток консоли — рычаг платы, в контексте узла —
+  ссылкой на `StaticCell` графа — [docs/development.md](docs/development.md).
 {%- endif %}
 - Новую зависимость для `cross` нельзя считать рабочей на тёплом кеше —
   [docs/development.md](docs/development.md).

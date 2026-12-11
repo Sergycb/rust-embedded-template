@@ -1,5 +1,5 @@
 //! Modbus slave — обработчик кадра «адрес и PDU» узла
-//! [`MODBUS_FRAG`](crate::modbus::MODBUS_FRAG).
+//! [`modbus::task`](crate::modbus::task).
 //!
 //! Идентификация устройства (FC43/14) — здесь же: производитель и модель —
 //! константы [`VENDOR`] и [`PRODUCT`], ревизия — из [`Slave::new`], без

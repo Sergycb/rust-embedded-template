@@ -22,7 +22,10 @@ embedded-storage-async = { workspace = true }
 # Так же их собирает и bootloader.
 # {%- endif %}
 embassy-embedded-hal = { workspace = true }
-embassy-sync = { workspace = true }
+# 0.8, а не версия workspace: `BlockingPartition` из `embassy-embedded-hal` 0.6
+# объявляет `embassy-sync = "0.8.0"`, и его `RawMutex` — трейт именно 0.8;
+# тип из 0.9 эту границу не удовлетворит (как в `crates-cross`).
+embassy-sync = { version = "0.8.0" }
 # Замок `embassy-sync` на хосте — `critical-section/std`.
 critical-section = { workspace = true, features = ["std"] }
 embedded-storage-async = { workspace = true }
