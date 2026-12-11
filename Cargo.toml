@@ -111,7 +111,7 @@ thiserror    = { version = "2.0.21", default-features = false }
 # dev-зависимости path-зависимости cargo не собирает.
 tokio        = { version = "1.54.1", default-features = false, features = ["rt", "macros"] }
 # Задачи графа живут в `domain` (`domain::heartbeat`), а граф, который их спавнит, —
-# в `crates-cross/app`. Контекст узла, который `domain` объявляет сам (`*Ctx`),
+# в `crates-cross/app`. Контекст узла, который `domain` объявляет сам (`Ctx`),
 # снимает с задачи знание о графе, но не о типах, которыми граф с ней
 # разговаривает: `Heartbeat`, `Readiness` и хэндлы каналов приходят отсюда, а
 # `RpcService`/`AskService` и их хэндлы — из `sync-request`.

@@ -5187,6 +5187,10 @@ fn protocols_that_do_not_fit_are_marked() {
 /// `setup` и обоих CI, `rumdl`/`lychee` — в `setup` и джобах документации.
 /// Поднятая в одном месте версия молча развела бы CI с локальным прогоном.
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "одна таблица версий: разнести её — разнести и повод сверять их вместе"
+)]
 fn pinned_versions_agree() {
     let read = |path: &str| {
         std::fs::read_to_string(repo_root().join(path))
