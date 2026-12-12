@@ -31,7 +31,6 @@
 			"preLaunchTask": "{% if ota == 'true' %}debug: prepare (debug){% else %}build: app (debug){% endif %}",
 			"flashingConfig": {
 				"flashingEnabled": true,
-				"resetAfterFlash": true,
 				"haltAfterReset": true
 			},
 			"coreConfigs": [
@@ -51,7 +50,6 @@
 			"preLaunchTask": "{% if ota == 'true' %}debug: prepare (release){% else %}build: app (release){% endif %}",
 			"flashingConfig": {
 				"flashingEnabled": true,
-				"resetAfterFlash": true,
 				"haltAfterReset": true
 			},
 			"coreConfigs": [

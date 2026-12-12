@@ -63,7 +63,7 @@ whole-words = true
 [per-file-ignores]
 # MAINTAINING.md есть только в шаблоне; его 15 якорей ссылаются на заголовки
 # с Liquid и кодом.
-"maintenance/MAINTAINING.md" = ["MD051"]
+"MAINTAINING.md" = ["MD051"]
 # Liquid-значения (`modbus`, `mqtt`, `canopen`) MD044 принимает за прозу, а
 # условие сразу после заголовка даёт ложный MD022. В сгенерированном проекте
 # Liquid уже разрешён, но ignores общий.

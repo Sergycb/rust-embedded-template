@@ -24,7 +24,7 @@
 //! **Куда смотреть.** `docs/architecture.md` (контекст узла), `docs/hardware.md`
 //! (сторож и цепочка таймаутов), `domain` (сами узлы).
 // `pub fn`, модули узлов и их статики — ручки для проекта; подписчиков у
-// `PERCENT` нет, и без `allow` свежий проект ронял бы `cargo xtask lint cross`
+// `PERCENT` нет, и без `allow` свежий проект ронял бы `cargo xtask lint`
 // на `-D warnings` там, где ничего не сломано.
 #![allow(
     dead_code,

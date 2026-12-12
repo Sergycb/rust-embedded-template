@@ -31,7 +31,9 @@ fn main() -> Result<(), anyhow::Error> {
         // {%- if ota == "true" %}
         ["sign"] => firmware::sign(),
         // {%- endif %}
-        ["lint"] => lint::lint_host(&sh),
+        ["lint"] => lint::lint(&sh),
+        // Внутренняя команда `template-check`: host уже проверен на общем
+        // отпечатке, повторять его незачем.
         ["lint", "cross"] => lint::lint_cross(&sh),
         // Аргументы уходят в chip-info как есть (блок, вывод, `--snippet`,
         // `--check`) — разбирает их он, здесь незачем знать его ключи.
@@ -63,7 +65,7 @@ fn usage() {
     // {%- else %}
     //{{newline}}    println!("      cargo xtask build                      # debug + release, размер");
     // {%- endif %}
-    println!("      cargo xtask lint [cross]");
+    println!("      cargo xtask lint");
     println!("      cargo xtask test <host|target|host-target|all>");
     println!("      cargo xtask pins [БЛОК|ПИН]            # справочник по чипу: SPI1, PA9");
     println!(

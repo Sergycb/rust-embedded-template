@@ -29,7 +29,7 @@ jobs:
     concurrency:
       group: {% raw %}${{ github.workflow }}-${{ github.ref }}-host{% endraw %}
       cancel-in-progress: true
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       # Действия запинены по коммиту: тег переставляем, и тогда прогон без
       # единой правки в этом репозитории выполнит другой код. Комментарий
@@ -40,10 +40,15 @@ jobs:
         with:
           token: {% raw %}${{ secrets.RUST_LIB_TOKEN }}{% endraw %}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2 (2.9.3)
+        with:
+          workspaces: |
+            .
+            crates-cross
       # Компоненты есть в rust-toolchain.toml, но явно: rustup ставит их
       # оттуда только вместе с самим тулчейном, и там, где эта версия уже
       # стоит, их бы не было (так же у cross ниже).
       - run: rustup component add rustfmt clippy
+      - run: rustup target add {{target}}
       # Версии инструментов закреплены явно: без них версию задавал бы SHA
       # install-action, и бамп действия от dependabot молча менял бы
       # инструмент. SHA у всех шагов один: плавающие теги вида `cargo-nextest`
@@ -147,7 +152,7 @@ jobs:
       - run: rumdl check .
 
   cross:
-    name: Cross (fmt, clippy, build)
+    name: Cross (build)
     runs-on: ubuntu-latest
     if: github.repository != 'Sergycb/rust-embedded-template'
     concurrency:
@@ -162,10 +167,6 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2 (2.9.3)
         with:
           workspaces: crates-cross
-      # Цель и компоненты есть в rust-toolchain.toml, но явно: rustup ставит
-      # их оттуда только вместе с самим тулчейном, и там, где эта версия уже
-      # стоит, их бы не было.
-      - run: rustup component add rustfmt clippy
       - run: rustup target add {{target}}
       # Через install-action, а не `cargo install`: тот собирает flip-link из
       # исходников на каждом прогоне (минуты), install-action берёт готовый
@@ -182,7 +183,6 @@ jobs:
             echo "::warning::crates-cross/Cargo.lock не закоммичен — версии резолвятся заново на каждом прогоне"
             cargo fetch --manifest-path crates-cross/Cargo.toml
           fi
-      - run: cargo xtask lint cross
       # Свой `Cargo.lock` прошивки, та же политика `deny.toml`.
       - uses: taiki-e/install-action@86f7a0ffb25f40114606501a311ebcfaf882ea32 # v2 (2.88.0)
         with:

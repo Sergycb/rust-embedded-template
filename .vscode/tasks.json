@@ -65,13 +65,6 @@
 			"problemMatcher": []
 		},
 		{
-			"label": "xtask: lint cross",
-			"type": "shell",
-			"command": "cargo",
-			"args": ["xtask", "lint", "cross"],
-			"problemMatcher": ["$rustc"]
-		},
-		{
 			"label": "xtask: lint",
 			"type": "shell",
 			"command": "cargo",

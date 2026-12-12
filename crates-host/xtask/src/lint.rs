@@ -1,10 +1,23 @@
-//! `cargo xtask lint [cross]` — fmt, clippy и rustdoc с нужными фичами.
+//! `cargo xtask lint` — fmt, clippy и rustdoc с нужными фичами.
 
 use xshell::cmd;
 
 use crate::project::{host_features, root_dir};
 
-pub fn lint_host(sh: &xshell::Shell) -> Result<(), anyhow::Error> {
+pub fn lint(sh: &xshell::Shell) -> Result<(), anyhow::Error> {
+    // В репозитории шаблона `crates-cross` содержит Liquid и не собирается;
+    // его проверяет `template-check` на сгенерированных проектах.
+    if root_dir().join("chip-select.rhai").exists() {
+        println!(
+            "репозиторий шаблона: cross не собирается из-за Liquid; проверяю host, cross — template-check"
+        );
+        return lint_host(sh);
+    }
+    lint_host(sh)?;
+    lint_cross(sh)
+}
+
+fn lint_host(sh: &xshell::Shell) -> Result<(), anyhow::Error> {
     let _p = sh.push_dir(root_dir());
     let features = host_features();
     cmd!(sh, "cargo fmt --check").run()?;
@@ -40,6 +53,7 @@ pub fn lint_host(sh: &xshell::Shell) -> Result<(), anyhow::Error> {
     Ok(())
 }
 
+/// Только cross: внутренняя команда `template-check`, когда host уже проверен.
 pub fn lint_cross(sh: &xshell::Shell) -> Result<(), anyhow::Error> {
     // {%- if net_services contains "rest" or net_services contains "mqtt" or ssh_host_key == "file" %}
     // clippy компилирует `app`, а тот вшивает секреты служб (`include_str!`).

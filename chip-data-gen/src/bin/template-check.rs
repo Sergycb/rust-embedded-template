@@ -13,7 +13,7 @@
 //! cargo run --manifest-path chip-data-gen/Cargo.toml --bin template-check -- stm32g071rb
 //! ```
 //!
-//! Какой уровень когда — maintenance/MAINTAINING.md, «Какой уровень когда». Конфигурации
+//! Какой уровень когда — MAINTAINING.md, «Какой уровень когда». Конфигурации
 //! идут параллельно (`--jobs`, по умолчанию
 //! [`DEFAULT_JOBS`]), вывод каждой — в свой лог, в консоли — строка на итог.
 //!
@@ -67,13 +67,6 @@ use chip_data_gen::source::{HW_DRIVERS_GITHUB, RUST_LIB, repo_root};
 /// параллельные конфигурации окупаются; каждая полоса — свой каталог сборки
 /// (гигабайты), так что больше трёх по умолчанию не берём.
 const DEFAULT_JOBS: usize = 3;
-
-/// Файлы, где сырые `{{...}}` остаются намеренно и после генерации.
-/// `CLAUDE.md` — импорт `@AGENTS.md` плюс пункты только для Claude Code, и в
-/// них Liquid упомянут текстом (`{{ }}`, `{% %}` — признак файлов шаблона,
-/// по которым нет графа кода); поэтому он исключён из Liquid-подстановки
-/// (`exclude` в cargo-generate.toml) и едет в проект как есть.
-const RAW_PLACEHOLDERS_ALLOWED: &[&str] = &["CLAUDE.md"];
 
 /// Каталоги, которые не обходим при поиске остаточных плейсхолдеров.
 const SKIP_DIRS: &[&str] = &[".git", "target"];
@@ -138,7 +131,6 @@ const NOT_HOST: &[&str] = &[
     ".git",
     ".github",
     ".vscode",
-    ".claude",
     "target",
     "docs",
     "crates-cross",
@@ -163,7 +155,7 @@ const DOC_PATHS_BUILT_LATER: &[&str] = &[
 const NOT_IN_PROJECT: &[&str] = &[
     "chip-select.rhai",
     "post-script.rhai",
-    "maintenance",
+    "MAINTAINING.md",
     "chip-data",
     "Cargo.lock",
     "crates-host/chip-info/Cargo.lock",
@@ -650,7 +642,7 @@ fn main() -> anyhow::Result<()> {
     // целиком, прежде чем прочитать cargo-generate.toml, а кеш сборки (каталог
     // на полосу, `target-<N>`) дорастает до гигабайтов. Внутри `target/` он
     // однажды кончился «Недостаточно места на диске (os error 112)»
-    // (maintenance/MAINTAINING.md, «Генерация из локального пути»).
+    // (MAINTAINING.md, «Генерация из локального пути»).
     let work_dir = work_dir(&repo_root);
     fs::create_dir_all(&work_dir)
         .with_context(|| format!("создать рабочий каталог {}", work_dir.display()))?;
@@ -1023,10 +1015,12 @@ fn check_one(
         }
         let host_due = checked_on.is_none();
         if host_due {
+            // `lint` проверяет и host, и cross — второй раз cross не нужен.
             cargo(&["xtask", "lint"])?;
             cargo(&["xtask", "test", "host"])?;
+        } else {
+            cargo(&["xtask", "lint", "cross"])?;
         }
-        cargo(&["xtask", "lint", "cross"])?;
 
         // Вывод `build` перехватывается ради строки `ram:` и пишется в лог
         // как есть, чтобы отчёт сборки остался.
@@ -1044,7 +1038,7 @@ fn check_one(
         })?;
         note(log, &output)?;
         // Тестовый образ `test-ota` (есть только с OTA и protobuf —
-        // `test_image` в chip-select.rhai) линтует `lint cross` выше (оба
+        // `test_image` в chip-select.rhai) линтует `cargo xtask lint` выше (оба
         // бинарника `app`, debug и release), а собирает только `test
         // host-target`, которому нужна плата. `build` его не собирает (`--bin
         // app`) — в релиз он не попадает. Каталог сборки общий на полосу, но
@@ -1079,7 +1073,7 @@ fn check_one(
             if estimate < ram {
                 bail!(
                     "{}: оценка RAM хука {estimate} байт ниже факта {ram} байт — \
-                     перемерьте RAM_COST в chip-select.rhai (maintenance/MAINTAINING.md, «Оценка RAM»)",
+                     перемерьте RAM_COST в chip-select.rhai (MAINTAINING.md, «Оценка RAM»)",
                     case.label(),
                 );
             }
@@ -1240,9 +1234,6 @@ fn check_no_raw_placeholders(project: &Path, log: &File) -> anyhow::Result<()> {
     visit_files(project, &mut |path| {
         let relative = path.strip_prefix(project).unwrap_or(path);
         let relative_str = relative.to_string_lossy().replace('\\', "/");
-        if RAW_PLACEHOLDERS_ALLOWED.contains(&relative_str.as_str()) {
-            return Ok(());
-        }
         let text = match fs::read(path) {
             Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
             Err(err) => bail!("прочитать {}: {err}", path.display()),

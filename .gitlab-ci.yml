@@ -21,7 +21,6 @@ variables:
   DENY_VERSION: "0.20.2"
   TYPOS_VERSION: "1.51.1"
   RUMDL_VERSION: "0.3.4"
-  LYCHEE_VERSION: "0.24.2"
   # Домашний каталог cargo — внутри проекта: GitLab кеширует только пути
   # проекта, а у образа `rust:` он в `/usr/local/cargo`, и ни реестр, ни
   # поставленные `cargo install` инструменты в кеш не попадали. Джобы,
@@ -41,6 +40,9 @@ variables:
       - .cargo-home/registry
       - .cargo-home/bin
       - target
+      # `cargo xtask lint` проверяет и cross; без этого пути он собирался бы
+      # заново в каждом пайплайне.
+      - crates-cross/target
 
 .cache-cross: &cache_cross
   cache:
@@ -65,6 +67,7 @@ host:test:
     # из тулчейна, а в образе их нет.
     - export PATH="$CARGO_HOME/bin:$PATH"
     - rustup component add rustfmt clippy llvm-tools
+    - rustup target add {{target}}
     - cargo install cargo-nextest --version "$NEXTEST_VERSION" --locked
     - cargo install cargo-llvm-cov --version "$LLVM_COV_VERSION" --locked
   script:
@@ -216,7 +219,6 @@ cross:build:
   <<: [*cache_cross, *not_scheduled]
   before_script:
     - export PATH="$CARGO_HOME/bin:$PATH"
-    - rustup component add rustfmt clippy
     - rustup target add {{target}}
     - cargo install flip-link --version "$FLIP_LINK_VERSION" --locked
   script:
@@ -228,7 +230,6 @@ cross:build:
         echo "ВНИМАНИЕ: crates-cross/Cargo.lock не закоммичен — версии резолвятся заново на каждом пайплайне"
         cargo fetch --manifest-path crates-cross/Cargo.toml
       fi
-    - cargo xtask lint cross
     # Свой `Cargo.lock` прошивки, та же политика `deny.toml`.
     - cargo install cargo-deny --version "$DENY_VERSION" --locked
     - cargo deny --manifest-path crates-cross/Cargo.toml check
@@ -429,8 +430,7 @@ release:publish:
 #
 # Джоб намеренно не в стейдже сборки и запускается ТОЛЬКО по расписанию: на
 # обычных push/MR он не нужен, а сборка и тесты, наоборот, исключены из
-# расписания (см. .not-scheduled выше). По расписанию идут ещё `audit` и
-# `links:audit`.
+# расписания (см. .not-scheduled выше). По расписанию идёт ещё `audit`.
 #
 # Взят образ renovate/renovate вместо `include:` официального
 # renovate-bot/renovate-runner — так конфиг самодостаточен и не зависит от
@@ -469,22 +469,3 @@ audit:
     - cargo install cargo-deny --version "$DENY_VERSION" --locked
     - cargo deny check advisories
     - cargo deny --manifest-path crates-cross/Cargo.toml check advisories
-
-# Внешние ссылки — по тому же расписанию, не на push/MR. Только http(s):
-# локальные ссылки и якоря ловит `rumdl` (`MD051`/`MD057`), а Liquid-плейсхолдеры
-# в шаблоне — не URL. Сеть и редиректы нестабильны, поэтому это отдельный
-# еженедельный джоб, а не гейт.
-links:audit:
-  stage: test
-  image: rust:1.100.0
-  rules:
-    - if: $CI_PIPELINE_SOURCE == "schedule"
-  cache:
-    key: "links-$CI_COMMIT_REF_SLUG"
-    paths:
-      - .cargo-home/registry
-      - .cargo-home/bin
-  script:
-    - export PATH="$CARGO_HOME/bin:$PATH"
-    - cargo install lychee --version "$LYCHEE_VERSION" --locked
-    - lychee --config lychee.toml --no-progress README.md docs

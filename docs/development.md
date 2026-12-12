@@ -34,8 +34,7 @@
    отметку у сторожа даёт `supervisor::test_heartbeat!`. Гоняется только
    `cargo xtask test host`.
 9. **Перед коммитом** — `cargo xtask lint`, `cargo xtask test host`,
-   `cargo xtask lint cross`, `cargo xtask build`; узел обязан собираться и в
-   `domain`, и в `crates-cross`.
+   `cargo xtask build`; узел обязан собираться и в `domain`, и в `crates-cross`.
 
 ## Тестирование
 
@@ -61,10 +60,10 @@
   ([hardware.md](hardware.md)).
 {%- if ci != "none" %}
 
-- CI гоняет то же, что вы локально: `cargo xtask lint` и `test host`,
-  `lint cross` и `build`. Этапы с платой на обычных раннерах не идут: джоб для
+- CI гоняет то же, что вы локально: `cargo xtask lint`, `test host` и `build`.
+  Этапы с платой на обычных раннерах не идут: джоб для
   платы включается переменной `HIL` и берёт раннер с меткой `stm32`.
-- Сверх четырёх команд: `cargo hack check --feature-powerset` (каждое сочетание
+- Сверх трёх команд: `cargo hack check --feature-powerset` (каждое сочетание
   фич), `cargo deny check` по `deny.toml` и по `crates-cross/Cargo.lock`,
   `typos`, `rumdl check .` по **сгенерированному** проекту, покрытие
   `cargo llvm-cov` (порога нет, только подсказка) и дельта размера образа.
