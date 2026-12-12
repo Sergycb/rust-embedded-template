@@ -489,7 +489,7 @@ Cargo-фичи `dual-core` у `crates-cross/bsp`/`crates-cross/boot` с обеи
 одной генерации, `SharedData` по одному адресу в обоих `memory.x` (а не локальная, как
 сейчас), прошивка и `run` двух образов, OTA двух прошивок в `crates-cross/boot`.
 
-Проверено ТОЛЬКО компиляцией (`cargo generate` → `cargo xtask build`/`lint cross` на
+Проверено ТОЛЬКО компиляцией (`cargo generate` → `cargo xtask build`/`cargo xtask lint` на
 `stm32h745zi-cm4` — его гоняет `template-check`), не на железе: поведение второго ядра
 на плате, в том числе старт обоих ядер с заводскими option bytes (он взят из RM0399),
 не проверялось. Одноядерные чипы (в т.ч. остальные H7 — H743/H753 и т.п.) получают
@@ -1061,7 +1061,7 @@ F3, L1, U0, U3), у которых своих веток сборки нет. Д
 каталогов, а у каждого `.rs` под `src/` есть `mod` в родительском модуле
 (`check_no_leftovers`: файл, чьё объявление вырезал Liquid, компилятор не видит
 вовсе), и прогоняет в сгенерированном проекте `cargo xtask
-lint`, `test host`, `lint cross`, `build` — то есть ровно то, что обещает `docs/development.md`
+lint`, `test host`, `build` — то есть ровно то, что обещает `docs/development.md`
 пользователю, — плюс `cargo xtask pins` (четырежды: без аргумента, с `RCC`, с
 `I2C1 --snippet` и `--check`) и fmt/clippy/test для `chip-info`; `cargo deny check` обоих
 workspace; сверку оценки RAM хука с фактом сборки («Оценка RAM» выше) и, с OTA,
@@ -1080,7 +1080,7 @@ workspace; сверку оценки RAM хука с фактом сборки (
   зависит.
 - **Хостовый workspace** (`xtask lint`, `test host`, `cargo deny` корня) — раз на
   отпечаток: хеш всех файлов проекта, кроме `NOT_HOST` (`crates-cross/`,
-  `crates-host/chip-info/`, `docs/`, `.git/`, `.github/`, `.vscode/`, `.claude/`,
+  `crates-host/chip-info/`, `docs/`, `.git/`, `.github/`, `.vscode/`,
   `target/`) и `.md`, с именем проекта и чип-фичей, заменёнными на одно и то же
   (`host_key`). Исключения перечислены, а не включения: забытое исключение стоит
   лишнего прогона, забытое включение — пропущенной проверки. От чипа хостовый workspace
@@ -1217,7 +1217,7 @@ rust-analyzer (`target/flycheck0`) или `cargo llvm-cov`, остаётся б�
 
 **Шаблон не раздаёт ни одного lock-файла** (`ignore` в `cargo-generate.toml`) —
 каждый проект считает свои сам первой сборкой: корневой — `cargo xtask lint`/`test
-host`, `crates-cross/Cargo.lock` — `cargo xtask lint cross`/`build`,
+host`, `crates-cross/Cargo.lock` — `cargo xtask lint`/`build`,
 `crates-host/chip-info/Cargo.lock` — первым `cargo xtask pins`. Состав пакетов зависит от ответов при генерации: при
 `ota=no` уходят `embassy-boot*`, при `config=yes` добавляются
 `sequential-storage` и `embedded-storage-async`, при OTA — `salty`, а

@@ -219,7 +219,6 @@ cross:build:
   <<: [*cache_cross, *not_scheduled]
   before_script:
     - export PATH="$CARGO_HOME/bin:$PATH"
-    - rustup component add rustfmt clippy
     - rustup target add {{target}}
     - cargo install flip-link --version "$FLIP_LINK_VERSION" --locked
   script:
